@@ -30,7 +30,11 @@ const HOLD_FIN = 0.35;   // el último cuadro del video queda quieto
 const FUNDIDO = 0.35;    // y recién ahí cruza al cohete armado
 
 const CFG = {
-	engine: { t: TIMING, launch: LAUNCH, conn: CONNECTORS },
+	engine: {
+		t: TIMING, launch: LAUNCH, conn: CONNECTORS,
+		// Única fuente en táctil, y respaldo en escritorio.
+		seq: { base: '/rocket/seq', count: LAUNCH.frames, w: MOBILE_FRAME.w, h: MOBILE_FRAME.h },
+	},
 	despiece: {
 		parts: parts.map((p) => ({
 			id: p.id, name: p.name, w: p.w, h: p.h, ax: p.ax, ay: p.ay,
@@ -86,7 +90,6 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 						class="layer conn"
 						data-conn={i}
 						data-src-desktop={c.src}
-						data-src-mobile={c.srcMobile}
 						data-frames={c.frames}
 						muted
 						playsinline
@@ -94,6 +97,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 						aria-hidden="true"
 					></video>
 				))}
+				<canvas class="layer" data-canvas width="404" height="720" aria-hidden="true"></canvas>
 			</div>
 			<div class="scrim scrim--side" data-scrim-side aria-hidden="true"></div>
 			<div class="scrim scrim--below" data-scrim-below aria-hidden="true"></div>
@@ -288,6 +292,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		opacity: 0;
 		will-change: opacity;
 	}
+	canvas.layer { inset: auto; top: 0; left: 0; background: #000; }
 
 	/* Degradado sólo del lado del texto, para que se lea sobre el cielo.
 	   La opacidad la maneja el script: sube con el texto de la parada. */
@@ -616,6 +621,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		}
 
 		function snap() { engine.layout(); dibujar(true); }
+		engine.setPedirDibujo(() => dibujar(true));
 
 		let raf = 0, corriendo = false;
 		const loop = (now) => { dibujar(false, clock(now || performance.now())); raf = requestAnimationFrame(loop); };

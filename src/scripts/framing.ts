@@ -1,7 +1,9 @@
 import { lerp } from './motion';
 
-/** Alto que ocupa el menú flotante en celular, más un margen. */
-export const NAV_SAFE = 34;
+/** Hasta dónde llega el menú flotante en celular, más aire. */
+export const NAV_SAFE_TOP = 86;
+/** Margen inferior. */
+export const BORDE = 10;
 
 export interface Fit {
 	s: number;
@@ -32,9 +34,22 @@ export function mediaFit(
 	open: number,
 ): Fit {
 	if (mobile) {
-		const cx = vw * 0.62;
-		const cy = vh / 2 + NAV_SAFE;
-		const s = Math.max(cx / (W / 2), (vw - cx) / (W / 2)) * 1.02;
+		// El cohete vertical mide unos 600 px dentro del recuadro de 720.
+		// Primero manda que entre entero y por debajo del menú; recién después,
+		// cubrir a lo ancho. Al revés, en pantallas cortas la punta se metía
+		// abajo del menú y la cola se salía por abajo.
+		const ALTO_COHETE = 600;
+		const disponible = vh - NAV_SAFE_TOP - BORDE;
+		const cubrir = Math.max(vw / W, vh / H);
+		const s = Math.min(cubrir, disponible / ALTO_COHETE);
+		const medio = (ALTO_COHETE / 2) * s;
+		const cy = Math.min(Math.max(vh / 2, NAV_SAFE_TOP + medio), vh - BORDE - medio);
+		// Corrido a la derecha para dejar la columna del texto, sin destapar
+		// el borde derecho ni empujar el cohete fuera de cuadro.
+		const cx = Math.min(
+			Math.max(vw * 0.66, vw - (W / 2) * s),
+			vw - BORDE - 47 * s,
+		);
 		return { s, cx, cy };
 	}
 	const cover = Math.max(vw / W, vh / H);

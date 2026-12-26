@@ -42,7 +42,10 @@ export function createDespiece(root: HTMLElement, DP: any) {
 
 	const coarse = matchMedia('(hover: none) and (pointer: coarse)');
 	const smallMQ = matchMedia('(max-width: 860px)');
-	const isMobile = () => coarse.matches || smallMQ.matches;
+	// Incluye el caso de escritorio con respaldo en canvas: ahí el vuelo usa el
+	// recuadro 9:16 y el despiece tiene que seguirlo para que la costura cierre.
+	const isMobile = () => coarse.matches || smallMQ.matches
+		|| document.documentElement.dataset.corxCanvas === '1';
 
 	const todas = [...DP.parts, ...DP.extras];
 	const partEls = new Map<string, HTMLElement>();

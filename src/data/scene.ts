@@ -125,11 +125,12 @@ export const PARADAS: Parada[] = [
 
 /** Tramos de video entre paradas. Comparten el frame de unión con la parada. */
 export const CONNECTORS = [
+	// En táctil no se usa video: va la secuencia de /rocket/seq sobre canvas.
 	// `fromSrc`/`toSrc`: qué tramo del master cubre cada archivo, en frames de 24 fps.
 	// `frames` sale de ffprobe sobre el archivo ya interpolado, no de una cuenta:
 	// minterpolate no devuelve exactamente el doble.
-	{ src: '/rocket/video/tramo-1.mp4', srcMobile: '/rocket/video/tramo-1-m.mp4', frames: 213, fromSrc: 0,   toSrc: 107 },
-	{ src: '/rocket/video/tramo-2.mp4', srcMobile: '/rocket/video/tramo-2-m.mp4', frames: 203, fromSrc: 107, toSrc: 209 },
+	{ src: '/rocket/video/tramo-1.mp4', frames: 213, fromSrc: 0,   toSrc: 107 },
+	{ src: '/rocket/video/tramo-2.mp4', frames: 203, fromSrc: 107, toSrc: 209 },
 ];
 
 /** Alturas de scroll, en viewports.

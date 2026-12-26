@@ -8,11 +8,13 @@
 
 import { buildAdvanceCurve, smoothBand } from './motion';
 import { mediaFit, fitTransform } from './framing';
+import { createSecuencia } from './secuencia';
 
 export interface EngineCfg {
 	t: { intro: number; parada: number; conn: number; crossfade: number; framesPorParada: number };
 	launch: { fps: number; frames: number; srcFps: number };
 	conn: { frames: number; fromSrc: number; toSrc: number }[];
+	seq: { base: string; count: number; w: number; h: number };
 }
 
 export function createEngine(root: HTMLElement, cfg: EngineCfg) {
@@ -38,6 +40,21 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	const smallMQ = matchMedia('(max-width: 860px)');
 	const isMobile = () => coarse.matches || smallMQ.matches;
 	let mobile = isMobile();
+
+	/* En táctil no se usa <video>: en iOS puede no disparar nunca `loadeddata`
+	   y quedarse sin pintar. Se dibuja una secuencia de imágenes en un canvas,
+	   que además evita bajar los .mp4. En escritorio el video sigue, con la
+	   secuencia como red de seguridad si no arranca. */
+	const tactil = coarse.matches || smallMQ.matches;
+	let usaCanvas = tactil;
+	// El despiece tiene que encuadrar igual que el vuelo, también cuando en
+	// escritorio entra el respaldo: si no, la costura saltaría.
+	const marcarModo = () => { document.documentElement.dataset.corxCanvas = usaCanvas ? '1' : '0'; };
+	marcarModo();
+	const lienzo = root.querySelector('[data-canvas]') as HTMLCanvasElement;
+	const seq = createSecuencia(lienzo, { ...cfg.seq, onPrimero: () => { pedirDibujo(); } });
+	let pedirDibujo: () => void = () => {};
+	function setPedirDibujo(fn: () => void) { pedirDibujo = fn; }
 
 	/* Una sola curva de avance: durante los textos el cohete no se congela,
 	   sigue en cámara lenta. */
@@ -76,7 +93,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	}
 
 	/* ---- carga de los tramos como blob ------------------------------------ */
-	const videos = conns.map((v) => ({ el: v, ready: false, seeking: false, want: null as number | null }));
+	const videos = conns.map((v) => ({ el: v, ready: false, pintado: false, seeking: false, want: null as number | null }));
 
 	function setProgress(p: number) {
 		const pct = Math.round(p * 100);
@@ -87,10 +104,19 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	async function loadVideos(onReady: () => void) {
 		stage.dataset.loadingOn = '1';
 		setProgress(0);
+
+		if (usaCanvas) {
+			// Táctil: ni se tocan los .mp4.
+			await seq.enTandas((p) => setProgress(p));
+			setTimeout(() => { stage.dataset.loadingOn = '0'; }, 240);
+			onReady();
+			return;
+		}
+
 		const sizes = new Array(videos.length).fill(0);
 		const got = new Array(videos.length).fill(0);
 		await Promise.all(videos.map(async (slot, i) => {
-			const url = mobile ? conns[i].dataset.srcMobile! : conns[i].dataset.srcDesktop!;
+			const url = conns[i].dataset.srcDesktop!;
 			try {
 				const res = await fetch(url);
 				const len = Number(res.headers.get('content-length')) || 0;
@@ -110,23 +136,40 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 				} else blob = await res.blob();
 				slot.el.src = URL.createObjectURL(blob);
 			} catch { slot.el.src = url; }
-			await new Promise<void>((resolve) => {
-				const done = () => { slot.ready = true; resolve(); };
-				if (slot.el.readyState >= 2) done();
-				else {
-					slot.el.addEventListener('loadeddata', done, { once: true });
-					slot.el.addEventListener('error', () => resolve(), { once: true });
-				}
-			});
-			try { await slot.el.play(); slot.el.pause(); } catch {}
-			slot.el.currentTime = 0;
+
+			// Sin esperar `loadeddata`: se fuerza load() y un play()/pause() que
+			// puede ser rechazado sin romper nada.
+			try { slot.el.load(); } catch {}
+			slot.el.play().then(() => slot.el.pause()).catch(() => {});
+			if (slot.el.readyState >= 2) slot.ready = true;
+			else slot.el.addEventListener('loadeddata', () => { slot.ready = true; }, { once: true });
 		}));
+
+		// Red de seguridad: si a los 4 s no hay un cuadro real, se pasa a canvas.
+		setTimeout(() => {
+			const pintado = videos.some((v) => v.pintado);
+			if (!pintado) {
+				usaCanvas = true;
+				marcarModo();
+				for (const v of videos) { try { v.el.removeAttribute('src'); v.el.load(); } catch {} }
+				lienzo.hidden = false;
+				layout();
+				seq.enTandas((p) => setProgress(p)).then(onReady);
+			}
+		}, 4000);
+
 		setProgress(1);
 		setTimeout(() => { stage.dataset.loadingOn = '0'; }, 240);
 		onReady();
 	}
 
 	for (const slot of videos) {
+		const marcar = () => { slot.pintado = true; slot.ready = true; };
+		// rVFC avisa cuando hay un cuadro realmente presentado.
+		const rvfc = (slot.el as any).requestVideoFrameCallback?.bind(slot.el);
+		if (rvfc) rvfc(marcar);
+		slot.el.addEventListener('loadeddata', marcar, { once: true });
+		slot.el.addEventListener('seeked', marcar, { once: true });
 		slot.el.addEventListener('seeking', () => { slot.seeking = true; });
 		slot.el.addEventListener('seeked', () => {
 			slot.seeking = false;
@@ -142,13 +185,17 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 
 	/* ---- encuadre --------------------------------------------------------- */
 	let openFit = 0;
+	/** Con canvas el material es el recuadro 9:16, así que se encuadra igual
+	    que en celular aunque estemos en escritorio. */
+	const comoCelular = () => mobile || usaCanvas;
 	function layout() {
 		const vw = innerWidth, vh = stage.clientHeight || innerHeight;
-		const W = mobile ? MOB.w : SCENE_W;
-		const H = mobile ? MOB.h : SCENE_H;
+		const W = comoCelular() ? MOB.w : SCENE_W;
+		const H = comoCelular() ? MOB.h : SCENE_H;
 		frame.style.width = `${W}px`;
 		frame.style.height = `${H}px`;
-		frame.style.transform = fitTransform(mediaFit(vw, vh, mobile, W, H, openFit), W, H);
+		frame.style.transform = fitTransform(mediaFit(vw, vh, comoCelular(), W, H, openFit), W, H);
+		if (usaCanvas) seq.medir();
 	}
 
 	/* ---- dibujo ----------------------------------------------------------- */
@@ -165,24 +212,49 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		const want = smoothBand(f, 150, 186);
 		if (Math.abs(want - openFit) > 0.0015 || force) { openFit = want; layout(); }
 
-		// --- cada tramo se posiciona por frame del master, no por índice propio
-		for (let i = 0; i < videos.length; i++) {
-			const c = cfg.conn[i];
-			// Se mapea contra la cantidad real de cuadros del archivo, no contra
-			// 48/24: minterpolate no devuelve exactamente el doble.
-			const local = ((f - c.fromSrc) * (c.frames - 1)) / (c.toSrc - c.fromSrc);
-			const q = Math.min(Math.max(Math.round(local), 0), c.frames - 1);
-			seek(videos[i], (q + 0.5) / FPS);
+		// --- material: canvas o video
+		let pintado = false;
+		if (usaCanvas) {
+			seq.dibujar(Math.round(f));
+			pintado = seq.hayCuadro;
+		} else {
+			for (let i = 0; i < videos.length; i++) {
+				const c = cfg.conn[i];
+				// Se mapea contra la cantidad real de cuadros del archivo, no contra
+				// 48/24: minterpolate no devuelve exactamente el doble.
+				const local = ((f - c.fromSrc) * (c.frames - 1)) / (c.toSrc - c.fromSrc);
+				const q = Math.min(Math.max(Math.round(local), 0), c.frames - 1);
+				seek(videos[i], (q + 0.5) / FPS);
+			}
+			pintado = videos.some((v) => v.pintado);
 		}
 
 		const JOIN = cfg.conn[1].fromSrc;
 		const toB = smoothBand(f, JOIN - 2, JOIN + 2);
 		const endStill = smoothBand(f, SRC_LAST - 2.5, SRC_LAST - 0.4);
 		const vis = introOp >= 0.999 ? 0 : 1;
-		stills[0].style.opacity = String(vis * (1 - smoothBand(f, 0, 1.5)));
-		conns[0].style.opacity = String(vis * (1 - toB));
-		conns[1].style.opacity = String(vis * toB * (1 - endStill));
-		stills[1].style.opacity = String(vis * endStill);
+
+		// El still de la rampa se queda hasta que haya un cuadro real dibujado:
+		// si el material no arrancó, nunca se ve negro.
+		if (!pintado) {
+			stills[0].style.opacity = String(vis);
+			stills[1].style.opacity = '0';
+			conns[0].style.opacity = '0';
+			conns[1].style.opacity = '0';
+			lienzo.style.opacity = '0';
+		} else if (usaCanvas) {
+			lienzo.style.opacity = String(vis * (1 - endStill));
+			stills[0].style.opacity = '0';
+			stills[1].style.opacity = String(vis * endStill);
+			conns[0].style.opacity = '0';
+			conns[1].style.opacity = '0';
+		} else {
+			lienzo.style.opacity = '0';
+			stills[0].style.opacity = String(vis * (1 - smoothBand(f, 0, 1.5)));
+			conns[0].style.opacity = String(vis * (1 - toB));
+			conns[1].style.opacity = String(vis * toB * (1 - endStill));
+			stills[1].style.opacity = String(vis * endStill);
+		}
 
 		// --- textos: se leen durante las paradas
 		let sideOp = 0, belowOp = 0;
@@ -200,5 +272,6 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		root.dataset.f = f.toFixed(2);
 	}
 
-	return { total: TOTAL, stops, curve, layout, render, applySources, loadVideos, isMobile };
+	return { total: TOTAL, stops, curve, layout, render, applySources, loadVideos, isMobile,
+	         setPedirDibujo, get usaCanvas() { return usaCanvas; } };
 }
