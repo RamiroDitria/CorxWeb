@@ -5,6 +5,9 @@ import ScrollStage from '../components/ScrollStage.astro';
 import Despiece from '../components/Despiece.astro';
 
 const EMAIL = 'corxcohetes@gmail.com';
+
+/* Cuántas tarjetas mostrar. Los nombres y roles no estaban en pautas.md. */
+const integrantes = Array.from({ length: 6 }, (_, i) => i);
 ---
 
 <Layout>
@@ -25,13 +28,17 @@ const EMAIL = 'corxcohetes@gmail.com';
 					Somos estudiantes de la Universidad Tecnológica Nacional, Facultad Regional Córdoba,
 					Argentina. Diseñamos, construimos y lanzamos el CORX.
 				</p>
-				<p class="reveal">
-					<span class="pendiente">A completar</span>
-					<span class="t-caption sec__hint">
-						El texto de esta sección venía en pautas.md y no llegó en el archivo.
-					</span>
-				</p>
 			</div>
+
+			<ul class="equipo">
+				{integrantes.map((n) => (
+					<li class="tarjeta reveal">
+						<span class="tarjeta__foto" aria-hidden="true"></span>
+						<span class="tarjeta__nombre"><span class="pendiente">A completar</span></span>
+						<span class="tarjeta__rol t-caption">Nombre y rol</span>
+					</li>
+				))}
+			</ul>
 		</section>
 
 		<section class="sec sec--contacto" id="contacto">
@@ -41,8 +48,11 @@ const EMAIL = 'corxcohetes@gmail.com';
 				<p class="t-body reveal">
 					Si querés conocer el proyecto de cerca, contanos quién sos y en qué estás pensando.
 				</p>
-				<p class="reveal">
+				<p class="reveal contacto__fila">
 					<a class="mail" href={`mailto:${EMAIL}`}>{EMAIL}</a>
+					<button class="copiar" type="button" data-copiar={EMAIL}>
+						<span data-copiar-txt>Copiar mail</span>
+					</button>
 				</p>
 			</div>
 		</section>
@@ -73,6 +83,62 @@ const EMAIL = 'corxcohetes@gmail.com';
 
 	.sec--contacto { background: var(--surface-1); }
 
+	/* Integrantes --------------------------------------------------------- */
+	.equipo {
+		list-style: none;
+		margin: var(--space-600) auto 0;
+		padding: 0;
+		max-width: 920px;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+		gap: var(--space-200);
+	}
+	.tarjeta {
+		display: grid;
+		gap: var(--space-75);
+		padding: var(--space-200);
+		background: var(--surface-1);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+	}
+	.tarjeta__foto {
+		display: block;
+		aspect-ratio: 1;
+		width: 46px;
+		border-radius: 50%;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+	}
+	.tarjeta__nombre { display: block; margin-top: var(--space-50); }
+	.tarjeta__rol { display: block; }
+
+	/* Copiar mail ---------------------------------------------------------- */
+	.contacto__fila {
+		display: flex;
+		align-items: center;
+		gap: var(--space-300);
+		flex-wrap: wrap;
+	}
+	.copiar {
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+		color: var(--ink);
+		background: transparent;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 8px 14px;
+		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--curve),
+			border-color var(--dur-fast) var(--curve),
+			color var(--dur-fast) var(--curve);
+	}
+	.copiar:hover { background: #ffffff14; border-color: #ffffff38; }
+	.copiar:active { transform: translateY(1px); }
+	.copiar[data-ok='1'] { color: var(--celeste); border-color: var(--celeste); }
+
 	.mail {
 		font-family: var(--font-display);
 		font-weight: 600;
@@ -99,6 +165,36 @@ const EMAIL = 'corxcohetes@gmail.com';
 </style>
 
 <script type="module">
+	// Copiar mail
+	const btn = document.querySelector('[data-copiar]');
+	if (btn) {
+		const txt = btn.querySelector('[data-copiar-txt]');
+		const original = txt.textContent;
+		let t = 0;
+		btn.addEventListener('click', async () => {
+			const mail = btn.dataset.copiar;
+			try {
+				await navigator.clipboard.writeText(mail);
+			} catch {
+				// Sin permiso de portapapeles: se deja seleccionado para copiar a mano.
+				const r = document.createRange();
+				r.selectNodeContents(document.querySelector('.mail'));
+				const sel = getSelection();
+				sel.removeAllRanges();
+				sel.addRange(r);
+				txt.textContent = 'Copialo con Cmd+C';
+				btn.dataset.ok = '1';
+				clearTimeout(t);
+				t = setTimeout(() => { txt.textContent = original; btn.dataset.ok = '0'; }, 2600);
+				return;
+			}
+			txt.textContent = 'Copiado';
+			btn.dataset.ok = '1';
+			clearTimeout(t);
+			t = setTimeout(() => { txt.textContent = original; btn.dataset.ok = '0'; }, 2000);
+		});
+	}
+
 	const items = document.querySelectorAll('.reveal');
 	if (items.length) {
 		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {

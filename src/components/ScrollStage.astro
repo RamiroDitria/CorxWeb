@@ -10,13 +10,22 @@
  * (tramo-1: frames 1→108, tramo-2: 108→210), así que el fundido corto cruza
  * dos imágenes idénticas y no se nota.
  */
-import { PARADAS, CONNECTORS, SCENE, TIMING } from '../data/scene';
+import { PARADAS, CONNECTORS, SCENE, TIMING, LAUNCH } from '../data/scene';
+
+/* El video ya no se congela: los stills intermedios no hacen falta. Queda el
+   primero (póster antes de que pinte el video) y el último (el relevo con el
+   despiece). */
+const STILLS = [
+	{ p: PARADAS[0], i: 0 },
+	{ p: PARADAS[PARADAS.length - 1], i: PARADAS.length - 1 },
+];
 
 /* Dónde cae cada parada dentro de la pista, para los destinos del menú:
    intro | parada 0 | tramo-1 | parada 1 | tramo-2 | parada 2 */
 const anchorsVh = PARADAS.map(
 	(_, i) => (TIMING.intro + i * (TIMING.parada + TIMING.conn) + TIMING.parada / 2) * 100,
 );
+const CFG = { t: TIMING, launch: LAUNCH, conn: CONNECTORS };
 ---
 
 <section class="track" id="vuelo" data-track aria-label="Vuelo del CORX">
@@ -27,7 +36,7 @@ const anchorsVh = PARADAS.map(
 	<div class="stage" data-stage>
 		<div class="media" data-media>
 			<div class="frame" data-frame>
-				{PARADAS.map((p, i) => (
+				{STILLS.map(({ p, i }) => (
 					<img
 						class="layer still"
 						data-still={i}
@@ -302,19 +311,23 @@ const anchorsVh = PARADAS.map(
 	}
 </style>
 
-<script type="application/json" data-stage-cfg set:html={JSON.stringify(TIMING)}></script>
+<script type="application/json" data-stage-cfg set:html={JSON.stringify(CFG)}></script>
 
 <script type="module">
-	import { createFollower, createClock } from '../scripts/motion';
+	import { createFollower, createClock, buildAdvanceCurve, smoothBand, TAU } from '../scripts/motion';
+	import { mediaFit, fitTransform } from '../scripts/framing';
 
 	const track = document.querySelector('[data-track]');
 	if (track) initStage(track);
 
 	function initStage(track) {
-		const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-		if (reduce.matches) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-		const T = JSON.parse(document.querySelector('[data-stage-cfg]').textContent);
+		const CFG = JSON.parse(document.querySelector('[data-stage-cfg]').textContent);
+		const T = CFG.t;
+		const FPS = CFG.launch.fps;
+		const NFRAMES = CFG.launch.frames;          // 210
+		const LAST = NFRAMES - 1;                   // índice global del último
 
 		const stage = track.querySelector('[data-stage]');
 		const frame = track.querySelector('[data-frame]');
@@ -324,40 +337,47 @@ const anchorsVh = PARADAS.map(
 		const copies = [...track.querySelectorAll('[data-copy]')];
 		const scrimSide = track.querySelector('[data-scrim-side]');
 		const scrimBelow = track.querySelector('[data-scrim-below]');
-		const loadWrap = track.querySelector('[data-loading]');
 		const loadFill = track.querySelector('[data-loading-fill]');
 		const loadPct = track.querySelector('[data-loading-pct]');
 
 		const SCENE_W = 1280, SCENE_H = 720;
 		const MOB = { w: 404, h: 720 };
-		const FPS = 24;
 
 		const coarse = matchMedia('(hover: none) and (pointer: coarse)');
 		const smallMQ = matchMedia('(max-width: 860px)');
 		const isMobile = () => coarse.matches || smallMQ.matches;
 		let mobile = isMobile();
 
-		/* ---- cadena de segmentos ------------------------------------------ */
-		// intro | parada0 | conn0 | parada1 | conn1 | parada2
-		const SEGS = [
-			{ kind: 'intro', w: T.intro },
-			{ kind: 'still', i: 0, w: T.parada },
-			{ kind: 'conn', i: 0, w: T.conn },
-			{ kind: 'still', i: 1, w: T.parada },
-			{ kind: 'conn', i: 1, w: T.conn },
-			{ kind: 'still', i: 2, w: T.parada },
+		/* ---- una sola curva de avance para los dos tramos ------------------
+		   parada | tramo | parada | tramo | parada. Durante los textos el
+		   cohete no se congela: sigue en cámara lenta. */
+		const TRAMOS = [
+			{ kind: 'stop', len: T.parada },
+			{ kind: 'run',  len: T.conn },
+			{ kind: 'stop', len: T.parada },
+			{ kind: 'run',  len: T.conn },
+			{ kind: 'stop', len: T.parada },
 		];
-		const TOTAL = SEGS.reduce((a, s) => a + s.w, 0);
-		const starts = [];
-		{
-			let acc = 0;
-			for (const s of SEGS) { starts.push(acc); acc += s.w; }
-		}
-		// +200svh: 100 para el sticky y 100 de sostén, durante los cuales el
-		// despiece (con margin-top negativo) se monta encima sin que esto deslice.
+		const curve = buildAdvanceCurve({
+			tramos: TRAMOS,
+			frames: LAST,
+			framesPorParada: T.framesPorParada,
+		});
+		const SCRUB = curve.total;                  // sin contar la intro
+		const TOTAL = T.intro + SCRUB;
 		track.style.height = `${TOTAL * 100 + 200}svh`;
 
-		/* ---- fuentes según el dispositivo ---------------------------------- */
+		// Dónde empieza y termina cada parada, en coordenadas de la pista.
+		const stops = [];
+		{
+			let acc = T.intro;
+			for (const t of TRAMOS) {
+				if (t.kind === 'stop') stops.push([acc, acc + t.len]);
+				acc += t.len;
+			}
+		}
+
+		/* ---- fuentes ------------------------------------------------------- */
 		function applySources() {
 			mobile = isMobile();
 			for (const img of stills) {
@@ -366,10 +386,8 @@ const anchorsVh = PARADAS.map(
 			}
 		}
 
-		/* ---- carga de los tramos como blob (siempre seekable) --------------- */
-		const videos = conns.map((v) => ({ el: v, ready: false, seeking: false, want: null, dur: 0 }));
-		let loaded = 0;
-		const totalToLoad = videos.length;
+		/* ---- carga de los tramos como blob ---------------------------------- */
+		const videos = conns.map((v) => ({ el: v, ready: false, seeking: false, want: null }));
 
 		function setProgress(p) {
 			const pct = Math.round(p * 100);
@@ -382,7 +400,6 @@ const anchorsVh = PARADAS.map(
 			setProgress(0);
 			const sizes = new Array(videos.length).fill(0);
 			const got = new Array(videos.length).fill(0);
-
 			await Promise.all(videos.map(async (slot, i) => {
 				const url = mobile ? conns[i].dataset.srcMobile : conns[i].dataset.srcDesktop;
 				try {
@@ -396,34 +413,25 @@ const anchorsVh = PARADAS.map(
 						for (;;) {
 							const { done, value } = await reader.read();
 							if (done) break;
-							chunks.push(value);
-							got[i] += value.length;
+							chunks.push(value); got[i] += value.length;
 							const tot = sizes.reduce((a, b) => a + b, 0) || 1;
-							const cur = got.reduce((a, b) => a + b, 0);
-							setProgress(Math.min(0.99, cur / tot));
+							setProgress(Math.min(0.99, got.reduce((a, b) => a + b, 0) / tot));
 						}
 						blob = new Blob(chunks, { type: 'video/mp4' });
-					} else {
-						blob = await res.blob();
-					}
+					} else blob = await res.blob();
 					slot.el.src = URL.createObjectURL(blob);
-				} catch {
-					slot.el.src = url; // último recurso: carga directa
-				}
+				} catch { slot.el.src = url; }
 				await new Promise((resolve) => {
-					const done = () => { slot.ready = true; slot.dur = slot.el.duration || 0; resolve(); };
+					const done = () => { slot.ready = true; resolve(); };
 					if (slot.el.readyState >= 2) done();
 					else {
 						slot.el.addEventListener('loadeddata', done, { once: true });
 						slot.el.addEventListener('error', () => resolve(), { once: true });
 					}
 				});
-				// Primer pintado: iOS no muestra nada hasta que el decoder arranca.
 				try { await slot.el.play(); slot.el.pause(); } catch {}
 				slot.el.currentTime = 0;
-				loaded++;
 			}));
-
 			setProgress(1);
 			setTimeout(() => { stage.dataset.loadingOn = '0'; }, 240);
 			snap();
@@ -436,150 +444,111 @@ const anchorsVh = PARADAS.map(
 				if (slot.want != null) { const t = slot.want; slot.want = null; seek(slot, t); }
 			});
 		}
-
 		function seek(slot, t) {
 			if (!slot.ready) return;
-			if (slot.seeking) { slot.want = t; return; }   // nunca encimar seeks
+			if (slot.seeking) { slot.want = t; return; }
 			if (Math.abs(slot.el.currentTime - t) < 1 / (FPS * 4)) return;
 			slot.el.currentTime = t;
 		}
 
-		/* ---- encuadre ------------------------------------------------------ */
+		/* ---- encuadre ------------------------------------------------------- */
+		let openFit = 0;     // 0 = cubre la pantalla, 1 = cuadro completo
 		function layout() {
 			const vw = innerWidth, vh = stage.clientHeight || innerHeight;
 			const W = mobile ? MOB.w : SCENE_W;
 			const H = mobile ? MOB.h : SCENE_H;
 			frame.style.width = `${W}px`;
 			frame.style.height = `${H}px`;
-
-			let s, cx, cy;
-			if (mobile) {
-				// El cohete queda a la derecha y el texto al costado, sin huecos.
-				cx = vw * 0.62;
-				s = Math.max(cx / (W / 2), (vw - cx) / (W / 2), vh / H) * 1.02;
-				cy = vh / 2;
-			} else {
-				s = Math.min(vw / W, vh / H);
-				cx = vw / 2; cy = vh / 2;
-			}
-			frame.style.transform =
-				`translate(${cx}px, ${cy}px) scale(${s}) translate(${-W / 2}px, ${-H / 2}px)`;
-			stage.style.setProperty('--frame-scale', String(s));
+			const fit = mediaFit(vw, vh, mobile, W, H, openFit);
+			frame.style.transform = fitTransform(fit, W, H);
 		}
 
-		/* ---- opacidades por posición en la pista --------------------------- */
-		const cf = T.crossfade;
-		function band(p, seamAt, dir) {
-			// dir = +1 -> entra en la costura; -1 -> sale
-			const u = (p - (seamAt - cf / 2)) / cf;
-			const k = Math.min(1, Math.max(0, u));
-			return dir > 0 ? k : 1 - k;
-		}
-
-		const follower = createFollower(0.085);
+		/* ---- dibujo ---------------------------------------------------------- */
+		const follower = createFollower(isMobile() ? TAU.mobile : TAU.desktop);
 		const clock = createClock();
 
 		function render(force, dt = 1 / 60) {
 			const vh = stage.clientHeight || innerHeight;
 			const rect = track.getBoundingClientRect();
-			const scrolled = Math.min(Math.max(-rect.top, 0), TOTAL * vh);
-			const pRaw = scrolled / vh;                    // en alturas de viewport
-			const p = follower.step(pRaw, dt);             // suavizado
+			const raw = Math.min(Math.max(-rect.top, 0), TOTAL * vh) / vh;
+			const p = force ? follower.reset(raw) : follower.step(raw, dt);
 
 			// --- intro
-			const introOp = 1 - band(p, starts[1], 1);
+			const introOp = 1 - smoothBand(p, T.intro - T.crossfade, T.intro + T.crossfade);
 			intro.style.opacity = String(introOp);
 			intro.style.visibility = introOp <= 0.001 ? 'hidden' : 'visible';
 
-			// --- capas
-			const seam = [starts[1], starts[2], starts[3], starts[4], starts[5]];
-			const op = [0, 0, 0, 0, 0]; // still0, conn0, still1, conn1, still2
-			op[0] = band(p, seam[0], 1) * (1 - band(p, seam[1], 1));
-			op[1] = band(p, seam[1], 1) * (1 - band(p, seam[2], 1));
-			op[2] = band(p, seam[2], 1) * (1 - band(p, seam[3], 1));
-			op[3] = band(p, seam[3], 1) * (1 - band(p, seam[4], 1));
-			op[4] = band(p, seam[4], 1);
+			// --- posición de cuadro, continua
+			const f = curve.frameAt(Math.max(0, p - T.intro));
 
-			stills[0].style.opacity = String(op[0]);
-			conns[0].style.opacity = String(op[1]);
-			stills[1].style.opacity = String(op[2]);
-			conns[1].style.opacity = String(op[3]);
-			stills[2].style.opacity = String(op[4]);
+			// Ya sobre negro, se abre el encuadre para que entre el cohete entero.
+			const want = smoothBand(f, 150, 186);
+			if (Math.abs(want - openFit) > 0.0015 || force) { openFit = want; layout(); }
 
-			// --- scrub de los tramos
+			// --- qué tramo muestra ese cuadro (comparten el frame 108)
+			const JOIN = CFG.conn[1].from;            // 107
+			const toB = smoothBand(f, JOIN - 2, JOIN + 2);
+			const endStill = smoothBand(f, LAST - 2.5, LAST - 0.4);
+
 			for (let i = 0; i < videos.length; i++) {
-				const segIdx = i === 0 ? 2 : 4;
-				const u = Math.min(1, Math.max(0, (p - starts[segIdx]) / SEGS[segIdx].w));
-				const n = Number(conns[i].dataset.frames) || 1;
-				// Cuantizar al frame exacto: dos objetivos dentro del mismo frame
-				// producen el mismo tiempo y el decoder no vuelve a buscar.
-				const t = (Math.round(u * (n - 1)) + 0.5) / FPS;
-				if (op[i === 0 ? 1 : 3] > 0.001 || force) seek(videos[i], t);
+				const local = f - CFG.conn[i].from;
+				const n = CFG.conn[i].frames;
+				const q = Math.min(Math.max(Math.round(local), 0), n - 1);
+				seek(videos[i], (q + 0.5) / FPS);
 			}
 
-			// --- texto: sólo con la imagen quieta
+			const vis = introOp >= 0.999 ? 0 : 1;
+			stills[0].style.opacity = String(vis * (1 - smoothBand(f, 0, 1.5)));
+			conns[0].style.opacity = String(vis * (1 - toB));
+			conns[1].style.opacity = String(vis * toB * (1 - endStill));
+			stills[1].style.opacity = String(vis * endStill);
+
+			// --- textos: se leen durante las paradas
 			let sideOp = 0, belowOp = 0;
 			for (let i = 0; i < copies.length; i++) {
-				const segIdx = [1, 3, 5][i];
-				const a = starts[segIdx], b = a + SEGS[segIdx].w;
-				const inside = p > a - cf && p < b + cf;
-				let o = 0;
-				if (inside) {
-					const fadeIn = Math.min(1, Math.max(0, (p - a) / 0.22));
-					const fadeOut = 1 - Math.min(1, Math.max(0, (p - (b - 0.26)) / 0.26));
-					o = Math.min(fadeIn, fadeOut);
-				}
+				const [a, b] = stops[i];
+				const o = smoothBand(p, a - 0.1, a + 0.3) * (1 - smoothBand(p, b - 0.3, b + 0.1));
 				copies[i].style.opacity = String(o);
 				copies[i].style.visibility = o <= 0.001 ? 'hidden' : 'visible';
-				// En celular el cohete siempre va vertical, así que el texto va al costado.
 				const below = !mobile && copies[i].dataset.pos === 'below';
-				if (below) belowOp = Math.max(belowOp, o);
-				else sideOp = Math.max(sideOp, o);
+				if (below) belowOp = Math.max(belowOp, o); else sideOp = Math.max(sideOp, o);
 			}
 			scrimSide.style.opacity = String(sideOp);
 			scrimBelow.style.opacity = String(belowOp);
 
-			// expone el avance para el despiece y la nav
 			track.dataset.p = p.toFixed(4);
+			track.dataset.f = f.toFixed(2);
 		}
 
-		/* ---- bucle --------------------------------------------------------- */
+		/* ---- bucle ----------------------------------------------------------- */
 		let raf = 0, running = false;
-		function loop(now) {
-			render(false, clock(now || performance.now()));
-			raf = requestAnimationFrame(loop);
-		}
-		function start() { if (!running) { running = true; loop(); } }
-		function stop() { if (running) { running = false; cancelAnimationFrame(raf); } }
-
-		const io = new IntersectionObserver(
-			(es) => { for (const e of es) (e.isIntersecting ? start() : stop()); },
-			{ rootMargin: '120px' },
-		);
+		function loop(now) { render(false, clock(now || performance.now())); raf = requestAnimationFrame(loop); }
+		const io = new IntersectionObserver((es) => {
+			for (const e of es) {
+				if (e.isIntersecting && !running) { running = true; loop(); }
+				else if (!e.isIntersecting && running) { running = false; cancelAnimationFrame(raf); }
+			}
+		}, { rootMargin: '120px' });
 		io.observe(track);
+
+		function snap() { layout(); render(true); }
 
 		let lastW = innerWidth;
 		addEventListener('resize', () => {
-			// En el celular, el alto cambia sólo por la barra de URL: no es un resize real.
 			if (mobile && innerWidth === lastW) return;
 			lastW = innerWidth;
 			const was = mobile;
 			applySources();
-			layout();
 			if (was !== mobile) loadVideos();
 			snap();
 		}, { passive: true });
 
-		function snap() {
-			const vh = stage.clientHeight || innerHeight;
-			const rect = track.getBoundingClientRect();
-			follower.reset(Math.min(Math.max(-rect.top, 0), TOTAL * vh) / vh);
-			render(true);
-		}
-
 		applySources();
-		layout();
 		snap();
 		loadVideos();
+
+		if (location.search.includes('debug')) {
+			console.log('[corx] curva', { lenta: curve.lenta.toFixed(1), rapida: curve.rapida.toFixed(1), scrub: SCRUB });
+		}
 	}
 </script>

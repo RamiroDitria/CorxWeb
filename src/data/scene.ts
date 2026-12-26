@@ -16,7 +16,7 @@ export const SCENE = { w: 1280, h: 720 } as const;
 export const PART_SCALE = 0.846;
 
 /** Recuadro que la cámara debe mostrar en el despiece abierto. */
-export const CONTENT_BOX = { x: 95, y: 168, w: 1090, h: 312 } as const;
+export const CONTENT_BOX = { x: 95, y: 126, w: 1090, h: 356 } as const;
 
 /** Encuadre del cohete armado, igual al frame 210. */
 export const SEAM_BOX = { x: 288, y: 304, w: 704, h: 112 } as const;
@@ -55,9 +55,16 @@ export const PARTS: Part[] = [
 	{ id: 'plaqueta',        name: 'Plaqueta',              nw: 131, nh: 46,  ax: 745,    ay: 342.6, fx: 834.1,  fy: 261.1, step: 2, internal: true, labelSide: 'above' },
 	{ id: 'aletas',          name: 'Aletas y tubo UTN FRC', nw: 270, nh: 134, ax: 283,    ay: 304,   fx: 115.2,  fy: 305.3, step: 6, labelSide: 'below' },
 	{ id: 'ojiva',           name: 'Ojiva',                 nw: 110, nh: 52,  ax: 902,    ay: 341,   fx: 1071.8, fy: 340.0, step: 1, labelSide: 'below' },
-	{ id: 'tubo-corx',       name: 'Tubo CORX',             nw: 289, nh: 54,  ax: 678,    ay: 339,   fx: 767.3,  fy: 339.2, step: 2, labelSide: 'below' },
 	{ id: 'tubo-intermedio', name: 'Tubo intermedio',       nw: 139, nh: 54,  ax: 492,    ay: 340,   fx: 403.6,  fy: 339.2, step: 4, labelSide: 'below' },
 	{ id: 'tubo-bandera',    name: 'Tubo con bandera',      nw: 149, nh: 54,  ax: 600,    ay: 339,   fx: 581.2,  fy: 339.2, step: 4, labelSide: 'below' },
+	// Va último: el tubo de la bandera se le monta encima y le tapaba la "C".
+	{ id: 'tubo-corx',       name: 'Tubo CORX',             nw: 289, nh: 54,  ax: 678,    ay: 339,   fx: 767.3,  fy: 339.2, step: 2, labelSide: 'below' },
+];
+
+/** Marcas sueltas del cuadro final que no son una pieza entera. */
+export const EXTRA_LABELS = [
+	// La tobera es el extremo angosto de la pieza del motor.
+	{ id: 'tobera', name: 'Tobera', of: 'motor' as PartId, at: 0.12, row: 1, side: 'above' as const },
 ];
 
 export interface Step {
@@ -75,7 +82,7 @@ export interface Step {
    cada paso venía de los puntos 4.2 a 4.4, que no están en el archivo. */
 export const STEPS: Step[] = [
 	{ n: 1, title: 'Se separa la ojiva',                         body: null, scroll: 0.6 },
-	{ n: 2, title: 'Se corre el tubo CORX y aparece la plaqueta', body: null, scroll: 1.0, zoom: 1.35 },
+	{ n: 2, title: 'Se corre el tubo CORX y aparece la plaqueta', body: null, scroll: 1.0, zoom: 2.6 },
 	{ n: 3, title: 'Sale el paracaídas',                          body: null, scroll: 0.6 },
 	{ n: 4, title: 'Se separan el tubo con la bandera y el intermedio', body: null, scroll: 0.6 },
 	{ n: 5, title: 'El motor sale por atrás de las aletas',       body: null, scroll: 0.6 },
@@ -118,17 +125,32 @@ export const PARADAS: Parada[] = [
 
 /** Tramos de video entre paradas. Comparten el frame de unión con la parada. */
 export const CONNECTORS = [
-	{ src: '/rocket/video/tramo-1.mp4', srcMobile: '/rocket/video/tramo-1-m.mp4', frames: 108 },
-	{ src: '/rocket/video/tramo-2.mp4', srcMobile: '/rocket/video/tramo-2-m.mp4', frames: 103 },
+	// `from` es el índice global (0 = frame 1 del master) del primer cuadro.
+	{ src: '/rocket/video/tramo-1.mp4', srcMobile: '/rocket/video/tramo-1-m.mp4', frames: 108, from: 0 },
+	{ src: '/rocket/video/tramo-2.mp4', srcMobile: '/rocket/video/tramo-2-m.mp4', frames: 103, from: 107 },
 ];
 
-/** Alturas de scroll, en viewports. */
+/** Alturas de scroll, en viewports.
+ *
+ *  El video ya no se congela en las paradas: una sola curva continua recorre
+ *  los dos tramos y durante cada texto baja a cámara lenta en vez de frenar.
+ *  `framesPorParada` es cuánto avanza el cohete mientras se lee un texto. */
 export const TIMING = {
 	intro: 0.9,
-	parada: 0.9,
-	conn: 0.9,
+	parada: 1.0,
+	conn: 2.5,
 	crossfade: 0.06,
+	framesPorParada: 13,
 } as const;
+
+/** Frames del despegue: 1 a 210 del master, a 24 fps.
+ *
+ *  Se probó interpolar a 48 fps con minterpolate (mci, y también obmc+epzs y
+ *  aobmc+umh). En las tres zonas los cuadros inventados salen entre un 23 % y
+ *  un 40 % menos nítidos que los reales y quedan muy cerca de una mezcla de
+ *  los vecinos, o sea que la estimación de movimiento falla y promedia. Eso
+ *  daría un pulso nítido/blando en cuadros alternos, peor que el original. */
+export const LAUNCH = { fps: 24, frames: 210 } as const;
 
 /* Encuadre del clip de celular: los frames 9:16 se generaron rotando el cohete
    para que quede vertical. En el frame 210 el eje de escena (640, 359.5) cae

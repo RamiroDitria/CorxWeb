@@ -8,7 +8,7 @@
  * seis pasos. Cada pieza hace un solo recorrido recto, así que al subir el
  * scroll el cohete se vuelve a armar solo.
  */
-import { PARTS, STEPS, PART_SCALE, SCENE, CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, PARADAS } from '../data/scene';
+import { PARTS, STEPS, PART_SCALE, SCENE, CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, PARADAS, EXTRA_LABELS } from '../data/scene';
 
 const ultima = PARADAS[PARADAS.length - 1];
 
@@ -32,6 +32,7 @@ const data = {
 		step: p.step, internal: !!p.internal, side: p.labelSide, delay: p.delay,
 	})),
 	steps: STEPS.map((s) => ({ n: s.n, scroll: s.scroll, zoom: s.zoom || 1 })),
+	extras: EXTRA_LABELS,
 	scene: SCENE,
 	content: CONTENT_BOX,
 	mobile: MOBILE_FRAME,
@@ -74,6 +75,9 @@ const data = {
 		<div class="dp-labels" data-dp-labels aria-hidden="true">
 			{parts.map((p) => (
 				<span class="dp-label" data-label={p.id}>{p.name}</span>
+			))}
+			{EXTRA_LABELS.map((e) => (
+				<span class="dp-label" data-label={e.id}>{e.name}</span>
 			))}
 		</div>
 
@@ -270,7 +274,8 @@ const data = {
 <script type="application/json" data-dp-cfg set:html={JSON.stringify(data)}></script>
 
 <script type="module">
-	import { createFollower, createClock, BRAND_EASE, clamp01, lerp } from '../scripts/motion';
+	import { createFollower, createClock, smootherstep, clamp01, lerp, TAU } from '../scripts/motion';
+	import { mediaFit } from '../scripts/framing';
 
 	(function () {
 		const root = document.querySelector('[data-despiece]');
@@ -316,14 +321,14 @@ const data = {
 		const partEls = new Map();
 		for (const p of DP.parts) partEls.set(p.id, root.querySelector(`[data-part="${p.id}"]`));
 		const labelEls = new Map();
-		for (const p of DP.parts) labelEls.set(p.id, root.querySelector(`[data-label="${p.id}"]`));
+		for (const p of [...DP.parts, ...DP.extras]) labelEls.set(p.id, root.querySelector(`[data-label="${p.id}"]`));
 
 		// Una flecha por pieza: tallo + punta. Se crean acá, así que el estilo va
 		// por atributo (el CSS con scope de Astro no alcanza a los nodos de JS).
 		const NS = 'http://www.w3.org/2000/svg';
 		const lineEls = new Map();
 		const headEls = new Map();
-		for (const p of DP.parts) {
+		for (const p of [...DP.parts, ...DP.extras]) {
 			const ln = document.createElementNS(NS, 'line');
 			ln.setAttribute('stroke', '#8b9199');
 			ln.setAttribute('stroke-width', '1');
@@ -341,28 +346,32 @@ const data = {
 			headEls.set(p.id, hd);
 		}
 
-		const ease = BRAND_EASE;   // cubic-bezier(0.32, 0.72, 0, 1)
-		const follower = createFollower(0.085);
+		// Movimientos atados al scroll: curva simétrica. BRAND_EASE es asimétrica
+		// y al subir se sentiría distinta que al bajar; queda para la intro.
+		const ease = smootherstep;
+		const esCel = () => matchMedia('(hover: none) and (pointer: coarse)').matches
+			|| matchMedia('(max-width: 860px)').matches;
+		const follower = createFollower(esCel() ? TAU.mobile : TAU.desktop);
 		const clock = createClock();
 
 		/* --- vistas de cámara ------------------------------------------------ */
 		// seam: idéntica al encuadre de la parada 2 (si no, la costura salta).
 		function seamView(vw, vh) {
-			if (isMobile()) {
-				const M = DP.mobile;
-				const cx = vw * 0.62;
-				const sEng = Math.max(cx / (M.w / 2), (vw - cx) / (M.w / 2), vh / M.h) * 1.02;
-				return { ax: M.anchorX, ay: M.anchorY, s: M.scale * sEng, rot: -90, px: cx, py: vh / 2 };
-			}
-			const s = Math.min(vw / DP.scene.w, vh / DP.scene.h);
-			return { ax: DP.scene.w / 2, ay: DP.scene.h / 2, s, rot: 0, px: vw / 2, py: vh / 2 };
+			const M = DP.mobile;
+			const mob = isMobile();
+			const W = mob ? M.w : DP.scene.w;
+			const H = mob ? M.h : DP.scene.h;
+			// `open` = 1: el engine termina con el cuadro completo, ya sobre negro.
+			const fit = mediaFit(vw, vh, mob, W, H, 1);
+			if (mob) return { ax: M.anchorX, ay: M.anchorY, s: M.scale * fit.s, rot: -90, px: fit.cx, py: fit.cy };
+			return { ax: DP.scene.w / 2, ay: DP.scene.h / 2, s: fit.s, rot: 0, px: fit.cx, py: fit.cy };
 		}
 		// open: todo el despiece con sus nombres dentro de pantalla.
 		function openView(vw, vh) {
 			const C = DP.content;
 			if (isMobile()) {
-				const s = Math.min((vw * 0.92) / C.h, (vh * 0.70) / C.w);
-				return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: -90, px: vw / 2, py: vh * 0.42 };
+				const s = Math.min((vw * 0.92) / C.h, (vh * 0.68) / C.w);
+				return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: -90, px: vw / 2, py: vh * 0.46 + 24 };
 			}
 			const s = Math.min((vw * 0.88) / C.w, (vh * 0.62) / C.h);
 			return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: 0, px: vw / 2, py: vh * 0.44 };
@@ -377,23 +386,27 @@ const data = {
 			const H = isMobile() ? M.h : DP.scene.h;
 			stillEl.style.width = `${W}px`;
 			stillEl.style.height = `${H}px`;
-			let s, cx, cy;
-			if (isMobile()) {
-				cx = vw * 0.62;
-				s = Math.max(cx / (W / 2), (vw - cx) / (W / 2), vh / H) * 1.02;
-				cy = vh / 2;
-			} else {
-				s = Math.min(vw / W, vh / H);
-				cx = vw / 2; cy = vh / 2;
-			}
+			const f = mediaFit(vw, vh, isMobile(), W, H, 1);
 			stillEl.style.transform =
-				`translate(${cx}px, ${cy}px) scale(${s}) translate(${-W / 2}px, ${-H / 2}px)`;
+				`translate(${f.cx}px, ${f.cy}px) scale(${f.s}) translate(${-W / 2}px, ${-H / 2}px)`;
 		}
 
 		function sceneToScreen(sx, sy) {
 			const dx = sx - view.ax, dy = sy - view.ay;
 			if (view.rot === -90) return [view.px + dy * view.s, view.py - dx * view.s];
 			return [view.px + dx * view.s, view.py + dy * view.s];
+		}
+
+		// Dónde está una pieza en este momento del scroll. La comparten el dibujo
+		// y la cámara, así que el acercamiento sigue a la pieza de verdad y no a
+		// donde va a terminar.
+		function posOf(pt, p) {
+			const i = pt.step - 1;
+			const ultimo = i === steps.length - 1;
+			const a = stepStart[i] - (ultimo ? 0 : steps[i].scroll * 0.16) + (pt.delay || 0) * steps[i].scroll;
+			const span = steps[i].scroll * ((ultimo ? 0.72 : 1.3) - (pt.delay || 0));
+			const u = ease(clamp01((p - a) / span));
+			return { x: pt.ax + (pt.fx - pt.ax) * u, y: pt.ay + (pt.fy - pt.ay) * u, u };
 		}
 
 		function render(dt = 1 / 60) {
@@ -419,9 +432,10 @@ const data = {
 				const u = clamp01((p - a) / (b - a));
 				const z = Math.sin(Math.PI * clamp01(u * 1.15)) ** 2; // sube y baja
 				const pl = DP.parts.find((x) => x.id === 'plaqueta');
-				const fx = pl.fx + pl.w / 2, fy = pl.fy + pl.h / 2 + 30;
-				view.ax = lerp(view.ax, fx, z * 0.9);
-				view.ay = lerp(view.ay, fy, z * 0.9);
+				const cur = posOf(pl, p);
+				// Centro real de la plaqueta, corrido un poco para que entre el tubo.
+				view.ax = lerp(view.ax, cur.x + pl.w / 2, z);
+				view.ay = lerp(view.ay, cur.y + pl.h / 2 + 26, z);
 				view.s = view.s * lerp(1, s2.zoom, z);
 			}
 
@@ -438,18 +452,13 @@ const data = {
 			stillEl.style.visibility = partsAlpha >= 0.999 ? 'hidden' : 'visible';
 
 			// --- piezas
+			// Desfase entre piezas del mismo paso, y pasos que se pisan: cuando uno
+			// está terminando el siguiente ya arrancó, así siempre hay algo en
+			// movimiento. Sólo el cuadro final queda quieto.
 			for (const pt of DP.parts) {
 				const el = partEls.get(pt.id);
-				const i = pt.step - 1;
-				// Las piezas que comparten paso no arrancan juntas: un desfase
-				// corto hace que el movimiento se lea en vez de amontonarse.
-				const a = stepStart[i] + (pt.delay || 0) * steps[i].scroll;
-				const span = steps[i].scroll * (0.72 - (pt.delay || 0));
-				const u = ease(clamp01((p - a) / span));
-				const dx = (pt.fx - pt.ax) * u;
-				const dy = (pt.fy - pt.ay) * u;
-				el.style.transform = `translate(${dx}px, ${dy}px)`;
-				// las piezas internas aparecen al salir
+				const { x, y, u } = posOf(pt, p);
+				el.style.transform = `translate(${x - pt.ax}px, ${y - pt.ay}px)`;
 				el.style.opacity = pt.internal ? String(clamp01(u * 2.2)) : '1';
 			}
 
@@ -484,10 +493,16 @@ const data = {
 			const last = steps.length - 1;
 			const aL = stepStart[last];
 			const uL = clamp01((p - aL - steps[last].scroll * 0.25) / (steps[last].scroll * 0.6));
-			const order = ['aletas', 'motor', 'tubo-intermedio', 'tubo-bandera', 'paracaidas', 'tubo-corx', 'plaqueta', 'ojiva'];
+			const order = ['aletas', 'motor', 'tobera', 'tubo-intermedio', 'tubo-bandera',
+			               'paracaidas', 'tubo-corx', 'plaqueta', 'ojiva'];
 
 			order.forEach((id, n) => {
-				const pt = DP.parts.find((x) => x.id === id);
+				const ex = DP.extras.find((x) => x.id === id);
+				// Una marca suelta apunta a un punto de su pieza, no a la pieza entera.
+				const base = ex ? DP.parts.find((x) => x.id === ex.of) : DP.parts.find((x) => x.id === id);
+				const pt = ex
+					? { fx: base.fx + base.w * ex.at, w: 0, fy: base.fy, h: base.h, side: ex.side, row: ex.row }
+					: base;
 				const el = labelEls.get(id);
 				const ln = lineEls.get(id);
 				const t = clamp01((uL - n * 0.085) / 0.2);
@@ -495,9 +510,10 @@ const data = {
 				const hd = headEls.get(id);
 				const cxS = pt.fx + pt.w / 2;
 				const below = pt.side === 'below';
+				const fila = pt.row || 0;              // 0 = fila base, 1 = más afuera
 				const from = below ? pt.fy + pt.h + 7 : pt.fy - 7;
-				const to = below ? 444 : 204;
-				const labelY = below ? 452 : 196;
+				const to = below ? 444 + fila * 44 : 204 - fila * 46;
+				const labelY = below ? 452 + fila * 44 : 196 - fila * 46;
 
 				const [x1, y1] = sceneToScreen(cxS, from);
 				const [x2, y2] = sceneToScreen(cxS, lerp(from, to, t));
