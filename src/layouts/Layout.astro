@@ -1,23 +1,44 @@
+---
+import '../styles/global.css';
+
+interface Props {
+	title?: string;
+	description?: string;
+}
+
+const {
+	title = 'CORX — Cohetería experimental UTN FRC',
+	description =
+		'CORX es el proyecto de cohetería de un equipo interdisciplinario de estudiantes de ingeniería de la UTN Facultad Regional Córdoba.',
+} = Astro.props;
+---
+
 <!doctype html>
-<html lang="en">
+<html lang="es-AR">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#000000" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="/favicon.ico" sizes="32x32" />
 		<meta name="generator" content={Astro.generator} />
-		<title>Astro Basics</title>
+
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:locale" content="es_AR" />
+		<meta name="twitter:card" content="summary_large_image" />
+
+		{/* Fuentes locales, recortadas a latín. */}
+		<link rel="preload" href="/fonts/chakra-petch-700.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="/fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin />
+		{/* El primer frame es lo primero que se ve después de la intro. */}
+		<link rel="preload" href="/rocket/still/parada-0.webp" as="image" />
 	</head>
 	<body>
+		<a class="skip-link" href="#contenido">Ir al contenido</a>
 		<slot />
 	</body>
 </html>
-
-<style>
-	html,
-	body {
-		margin: 0;
-		width: 100%;
-		height: 100%;
-	}
-</style>

@@ -1,11 +1,124 @@
 ---
-import Welcome from '../components/Welcome.astro';
 import Layout from '../layouts/Layout.astro';
+import SiteNav from '../components/SiteNav.astro';
+import ScrollStage from '../components/ScrollStage.astro';
+import Despiece from '../components/Despiece.astro';
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+const EMAIL = 'corxcohetes@gmail.com';
 ---
 
 <Layout>
-	<Welcome />
+	<span id="top"></span>
+	<SiteNav />
+
+	<main id="contenido">
+		<ScrollStage />
+		<Despiece />
+
+		<section class="sec" id="quienes">
+			<div class="sec__inner">
+				<p class="t-eyebrow reveal">Quiénes somos</p>
+				<h2 class="t-h1 reveal">
+					Un equipo interdisciplinario de estudiantes de ingeniería de la UTN FRC
+				</h2>
+				<p class="t-body reveal">
+					Somos estudiantes de la Universidad Tecnológica Nacional, Facultad Regional Córdoba,
+					Argentina. Diseñamos, construimos y lanzamos el CORX.
+				</p>
+				<p class="reveal">
+					<span class="pendiente">A completar</span>
+					<span class="t-caption sec__hint">
+						El texto de esta sección venía en pautas.md y no llegó en el archivo.
+					</span>
+				</p>
+			</div>
+		</section>
+
+		<section class="sec sec--contacto" id="contacto">
+			<div class="sec__inner">
+				<p class="t-eyebrow reveal">Contacto</p>
+				<h2 class="t-h1 reveal">Escribinos</h2>
+				<p class="t-body reveal">
+					Si querés conocer el proyecto de cerca, contanos quién sos y en qué estás pensando.
+				</p>
+				<p class="reveal">
+					<a class="mail" href={`mailto:${EMAIL}`}>{EMAIL}</a>
+				</p>
+			</div>
+		</section>
+	</main>
+
+	<footer class="pie">
+		<div class="pie__inner">
+			<p class="t-caption">CORX · UTN Facultad Regional Córdoba, Argentina</p>
+			<p class="t-caption">
+				La animación del cohete es una recreación digital.
+			</p>
+		</div>
+	</footer>
 </Layout>
+
+<style>
+	.sec {
+		padding: clamp(var(--space-800), 14vh, 160px) var(--space-300);
+		border-top: 1px solid var(--border);
+	}
+	.sec__inner {
+		max-width: 680px;
+		margin: 0 auto;
+		display: grid;
+		gap: var(--space-200);
+	}
+	.sec__hint { display: block; margin-top: var(--space-75); }
+
+	.sec--contacto { background: var(--surface-1); }
+
+	.mail {
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: clamp(1.125rem, 3.4vw, 1.75rem);
+		color: var(--ink);
+		text-decoration: none;
+		border-bottom: 1px solid var(--celeste);
+		padding-bottom: 2px;
+		transition: color var(--dur-fast) var(--curve);
+	}
+	.mail:hover { color: var(--celeste); }
+	.mail:active { transform: translateY(1px); }
+
+	.pie {
+		padding: var(--space-600) var(--space-300);
+		border-top: 1px solid var(--border);
+	}
+	.pie__inner {
+		max-width: 680px;
+		margin: 0 auto;
+		display: grid;
+		gap: var(--space-50);
+	}
+</style>
+
+<script type="module">
+	const items = document.querySelectorAll('.reveal');
+	if (items.length) {
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			for (const el of items) el.classList.add('is-in');
+		} else {
+			const io = new IntersectionObserver(
+				(entries) => {
+					for (const e of entries) {
+						if (!e.isIntersecting) continue;
+						e.target.classList.add('is-in');
+						io.unobserve(e.target);
+					}
+				},
+				{ rootMargin: '0px 0px -12% 0px' },
+			);
+			let d = 0;
+			for (const el of items) {
+				el.style.transitionDelay = `${(d++ % 4) * 70}ms`;
+				io.observe(el);
+			}
+		}
+	}
+</script>

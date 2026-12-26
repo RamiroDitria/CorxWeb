@@ -1,0 +1,572 @@
+---
+/**
+ * Despiece del CORX.
+ *
+ * No reproduce el segundo clip: usa sólo las ocho piezas recortadas del frame
+ * 240 y las mueve por código. Arranca con el cohete armado en la misma escala
+ * y posición que el frame 210 (de ahí la costura con la parada 2) y lo abre en
+ * seis pasos. Cada pieza hace un solo recorrido recto, así que al subir el
+ * scroll el cohete se vuelve a armar solo.
+ */
+import { PARTS, STEPS, PART_SCALE, SCENE, CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, PARADAS } from '../data/scene';
+
+const ultima = PARADAS[PARADAS.length - 1];
+
+const vistas = new Map<number, number>();
+const parts = PARTS.map((p) => {
+	const n = vistas.get(p.step) ?? 0;
+	vistas.set(p.step, n + 1);
+	return {
+		...p,
+		w: +(p.nw * PART_SCALE).toFixed(2),
+		h: +(p.nh * PART_SCALE).toFixed(2),
+		// Desfase dentro del paso: la segunda pieza sale un toque después.
+		delay: n * 0.1,
+	};
+});
+
+const data = {
+	parts: parts.map((p) => ({
+		id: p.id, name: p.name, w: p.w, h: p.h,
+		ax: p.ax, ay: p.ay, fx: p.fx, fy: p.fy,
+		step: p.step, internal: !!p.internal, side: p.labelSide, delay: p.delay,
+	})),
+	steps: STEPS.map((s) => ({ n: s.n, scroll: s.scroll, zoom: s.zoom || 1 })),
+	scene: SCENE,
+	content: CONTENT_BOX,
+	mobile: MOBILE_FRAME,
+	timing: DESPIECE_TIMING,
+};
+---
+
+<section class="despiece" id="despiece" data-despiece aria-label="Despiece del CORX">
+	<div class="dp-stage" data-dp-stage>
+		{/* La misma imagen con la que termina el engine. Al entregar el relevo
+		    las dos capas son idénticas, así que el cambio no se ve. */}
+		<img
+			class="dp-still"
+			data-dp-still
+			src={ultima.still}
+			data-src-desktop={ultima.still}
+			data-src-mobile={ultima.stillMobile}
+			alt=""
+			width={SCENE.w}
+			height={SCENE.h}
+			decoding="async"
+		/>
+		<div class="dp-scene" data-dp-scene>
+			{parts.map((p) => (
+				<img
+					class="dp-part"
+					data-part={p.id}
+					src={`/rocket/parts/${p.id}.webp`}
+					alt=""
+					width={p.nw}
+					height={p.nh}
+					style={`left:${p.ax}px; top:${p.ay}px; width:${p.w}px; height:${p.h}px;`}
+					decoding="async"
+				/>
+			))}
+		</div>
+
+		<svg class="dp-arrows" data-dp-arrows aria-hidden="true"></svg>
+
+		<div class="dp-labels" data-dp-labels aria-hidden="true">
+			{parts.map((p) => (
+				<span class="dp-label" data-label={p.id}>{p.name}</span>
+			))}
+		</div>
+
+		<div class="dp-copy" data-dp-copy>
+			<p class="t-eyebrow" data-dp-count></p>
+			<h2 class="t-h2" data-dp-title></h2>
+			<p class="dp-copy__todo"><span class="pendiente">A completar</span></p>
+			<ul class="dp-chips" data-dp-chips hidden>
+				<li><span class="pendiente">A completar</span></li>
+				<li><span class="pendiente">A completar</span></li>
+				<li><span class="pendiente">A completar</span></li>
+			</ul>
+		</div>
+	</div>
+</section>
+
+{/* Sin movimiento: el cuadro final quieto, con sus nombres. */}
+<section class="dp-static" aria-label="Despiece del CORX">
+	<div class="dp-static__head">
+		<p class="t-eyebrow">Despiece</p>
+		<h2 class="t-h2">Las ocho piezas del CORX</h2>
+	</div>
+	<div class="dp-static__box">
+		{parts.map((p) => (
+			<img
+				class="dp-static__part"
+				src={`/rocket/parts/${p.id}.webp`}
+				alt={p.name}
+				width={p.nw}
+				height={p.nh}
+				loading="lazy"
+				decoding="async"
+				style={`left:${(p.fx / SCENE.w) * 100}%; top:${(p.fy / SCENE.h) * 100}%; width:${(p.w / SCENE.w) * 100}%;`}
+			/>
+		))}
+		{parts.map((p) => (
+			<span
+				class="dp-static__name"
+				data-side={p.labelSide}
+				style={`left:${((p.fx + p.w / 2) / SCENE.w) * 100}%; top:${((p.labelSide === 'below' ? 452 : 196) / SCENE.h) * 100}%;`}
+			>{p.name}</span>
+		))}
+	</div>
+	<ol class="dp-static__steps">
+		{STEPS.map((s) => (
+			<li class="t-body-sm">
+				<strong>{s.title}.</strong> <span class="pendiente">A completar</span>
+			</li>
+		))}
+	</ol>
+</section>
+
+<style>
+	.despiece {
+		position: relative;
+		height: 610vh;
+		background: #000;
+		/* Se monta sobre el último tramo de la pista del engine, que durante ese
+		   rato queda fijo. Así el relevo no desliza: una capa reemplaza a la otra. */
+		margin-top: -100svh;
+	}
+
+	.dp-stage {
+		position: sticky;
+		top: 0;
+		height: 100svh;
+		overflow: hidden;
+		background: #000; /* negro puro durante todo el despiece */
+	}
+
+	.dp-still {
+		position: absolute;
+		top: 0;
+		left: 0;
+		transform-origin: 0 0;
+		will-change: transform, opacity;
+	}
+
+	.dp-scene {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 1280px;
+		height: 720px;
+		transform-origin: 0 0;
+		will-change: transform;
+	}
+
+	.dp-part {
+		position: absolute;
+		will-change: transform, opacity;
+		image-rendering: auto;
+	}
+
+	.dp-arrows {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+		overflow: visible;
+	}
+	/* El trazo va por atributo en el script: estas formas se crean en JS y el
+	   CSS con scope de Astro no las alcanza. */
+
+	.dp-labels { position: absolute; inset: 0; pointer-events: none; }
+	.dp-label {
+		position: absolute;
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: 0.8125rem;
+		line-height: 1.1;
+		letter-spacing: 0.01em;
+		color: var(--ink);
+		white-space: nowrap;
+		opacity: 0;
+		will-change: opacity, transform;
+	}
+
+	.dp-copy {
+		position: absolute;
+		left: clamp(var(--space-300), 6vw, 104px);
+		bottom: clamp(var(--space-500), 8vh, 76px);
+		max-width: 440px;
+		display: grid;
+		gap: var(--space-75);
+		will-change: opacity;
+	}
+	.dp-copy__todo { margin-top: var(--space-50); }
+
+	.dp-chips {
+		list-style: none;
+		margin: var(--space-100) 0 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-75);
+	}
+	.dp-chips li { opacity: 0; transform: translateY(8px); }
+	/* `display:flex` le gana al atributo hidden del user agent. */
+	.dp-chips[hidden] { display: none; }
+
+	/* Celular: el cohete va vertical y los nombres al costado; el texto del
+	   paso baja a una banda negra para no taparlo. */
+	@media (max-width: 860px) {
+		.dp-copy {
+			left: var(--space-300);
+			right: var(--space-300);
+			bottom: var(--space-300);
+			max-width: none;
+		}
+		.dp-label { font-size: 0.6875rem; }
+	}
+
+	/* Versión estática ------------------------------------------------------ */
+	.dp-static { display: none; padding: var(--space-700) var(--space-300) var(--space-900); }
+	.dp-static__head { max-width: 680px; margin: 0 auto var(--space-500); display: grid; gap: var(--space-100); }
+	.dp-static__box {
+		position: relative;
+		width: 100%;
+		max-width: 1100px;
+		margin: 0 auto;
+		aspect-ratio: 1280 / 720;
+		background: #000;
+	}
+	.dp-static__part { position: absolute; height: auto; }
+	.dp-static__name {
+		position: absolute;
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: clamp(0.5rem, 1.05vw, 0.8125rem);
+		line-height: 1.15;
+		color: var(--ink);
+		white-space: nowrap;
+		transform: translate(-50%, 0);
+	}
+	.dp-static__name[data-side='above'] { transform: translate(-50%, -100%); }
+
+	.dp-static__steps {
+		max-width: 680px;
+		margin: var(--space-500) auto 0;
+		padding-left: var(--space-300);
+		display: grid;
+		gap: var(--space-75);
+		color: var(--ink-soft);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.despiece { display: none; }
+		.dp-static { display: block; }
+	}
+</style>
+
+<script type="application/json" data-dp-cfg set:html={JSON.stringify(data)}></script>
+
+<script type="module">
+	import { createFollower, createClock, BRAND_EASE, clamp01, lerp } from '../scripts/motion';
+
+	(function () {
+		const root = document.querySelector('[data-despiece]');
+		if (!root) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		const DP = JSON.parse(document.querySelector('[data-dp-cfg]').textContent);
+		const stage = root.querySelector('[data-dp-stage]');
+		const stillEl = root.querySelector('[data-dp-still]');
+		const scene = root.querySelector('[data-dp-scene]');
+		const svg = root.querySelector('[data-dp-arrows]');
+		const labelWrap = root.querySelector('[data-dp-labels]');
+		const copy = root.querySelector('[data-dp-copy]');
+		const elCount = root.querySelector('[data-dp-count]');
+		const elTitle = root.querySelector('[data-dp-title]');
+		const chips = root.querySelector('[data-dp-chips]');
+		const chipItems = [...chips.querySelectorAll('li')];
+
+		const TITLES = [
+			'Se separa la ojiva',
+			'Se corre el tubo CORX y aparece la plaqueta',
+			'Sale el paracaídas',
+			'Se separan el tubo con la bandera y el intermedio',
+			'El motor sale por atrás de las aletas',
+			'Las ocho piezas del CORX',
+		];
+
+		const SPLICE = DP.timing.splice;  // costura con la parada 2
+		const HOLD = DP.timing.hold;      // el cuadro final queda quieto antes de seguir
+		const steps = DP.steps;
+		const stepStart = [];
+		{
+			let acc = SPLICE;
+			for (const s of steps) { stepStart.push(acc); acc += s.scroll; }
+		}
+		const TOTAL = SPLICE + steps.reduce((a, s) => a + s.scroll, 0) + HOLD;
+		root.style.height = `${TOTAL * 100 + 100}svh`;
+
+		const coarse = matchMedia('(hover: none) and (pointer: coarse)');
+		const smallMQ = matchMedia('(max-width: 860px)');
+		const isMobile = () => coarse.matches || smallMQ.matches;
+
+		const partEls = new Map();
+		for (const p of DP.parts) partEls.set(p.id, root.querySelector(`[data-part="${p.id}"]`));
+		const labelEls = new Map();
+		for (const p of DP.parts) labelEls.set(p.id, root.querySelector(`[data-label="${p.id}"]`));
+
+		// Una flecha por pieza: tallo + punta. Se crean acá, así que el estilo va
+		// por atributo (el CSS con scope de Astro no alcanza a los nodos de JS).
+		const NS = 'http://www.w3.org/2000/svg';
+		const lineEls = new Map();
+		const headEls = new Map();
+		for (const p of DP.parts) {
+			const ln = document.createElementNS(NS, 'line');
+			ln.setAttribute('stroke', '#8b9199');
+			ln.setAttribute('stroke-width', '1');
+			ln.setAttribute('stroke-linecap', 'round');
+			svg.appendChild(ln);
+			lineEls.set(p.id, ln);
+
+			const hd = document.createElementNS(NS, 'path');
+			hd.setAttribute('stroke', '#8b9199');
+			hd.setAttribute('stroke-width', '1');
+			hd.setAttribute('stroke-linecap', 'round');
+			hd.setAttribute('stroke-linejoin', 'round');
+			hd.setAttribute('fill', 'none');
+			svg.appendChild(hd);
+			headEls.set(p.id, hd);
+		}
+
+		const ease = BRAND_EASE;   // cubic-bezier(0.32, 0.72, 0, 1)
+		const follower = createFollower(0.085);
+		const clock = createClock();
+
+		/* --- vistas de cámara ------------------------------------------------ */
+		// seam: idéntica al encuadre de la parada 2 (si no, la costura salta).
+		function seamView(vw, vh) {
+			if (isMobile()) {
+				const M = DP.mobile;
+				const cx = vw * 0.62;
+				const sEng = Math.max(cx / (M.w / 2), (vw - cx) / (M.w / 2), vh / M.h) * 1.02;
+				return { ax: M.anchorX, ay: M.anchorY, s: M.scale * sEng, rot: -90, px: cx, py: vh / 2 };
+			}
+			const s = Math.min(vw / DP.scene.w, vh / DP.scene.h);
+			return { ax: DP.scene.w / 2, ay: DP.scene.h / 2, s, rot: 0, px: vw / 2, py: vh / 2 };
+		}
+		// open: todo el despiece con sus nombres dentro de pantalla.
+		function openView(vw, vh) {
+			const C = DP.content;
+			if (isMobile()) {
+				const s = Math.min((vw * 0.92) / C.h, (vh * 0.70) / C.w);
+				return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: -90, px: vw / 2, py: vh * 0.42 };
+			}
+			const s = Math.min((vw * 0.88) / C.w, (vh * 0.62) / C.h);
+			return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: 0, px: vw / 2, py: vh * 0.44 };
+		}
+
+		let view = null;
+
+		// Encuadre del still: la misma cuenta que hace el engine con su frame.
+		function placeStill(vw, vh) {
+			const M = DP.mobile;
+			const W = isMobile() ? M.w : DP.scene.w;
+			const H = isMobile() ? M.h : DP.scene.h;
+			stillEl.style.width = `${W}px`;
+			stillEl.style.height = `${H}px`;
+			let s, cx, cy;
+			if (isMobile()) {
+				cx = vw * 0.62;
+				s = Math.max(cx / (W / 2), (vw - cx) / (W / 2), vh / H) * 1.02;
+				cy = vh / 2;
+			} else {
+				s = Math.min(vw / W, vh / H);
+				cx = vw / 2; cy = vh / 2;
+			}
+			stillEl.style.transform =
+				`translate(${cx}px, ${cy}px) scale(${s}) translate(${-W / 2}px, ${-H / 2}px)`;
+		}
+
+		function sceneToScreen(sx, sy) {
+			const dx = sx - view.ax, dy = sy - view.ay;
+			if (view.rot === -90) return [view.px + dy * view.s, view.py - dx * view.s];
+			return [view.px + dx * view.s, view.py + dy * view.s];
+		}
+
+		function render(dt = 1 / 60) {
+			const vh = stage.clientHeight || innerHeight;
+			const vw = innerWidth;
+			const rect = root.getBoundingClientRect();
+			const scrolled = Math.min(Math.max(-rect.top, 0), root.offsetHeight - vh);
+			const p = follower.step(scrolled / vh, dt);
+
+			// --- cámara: arranca clavada en la parada 2 y se abre
+			const A = seamView(vw, vh), B = openView(vw, vh);
+			const k = ease(clamp01((p - SPLICE) / 0.5));
+			view = {
+				ax: lerp(A.ax, B.ax, k), ay: lerp(A.ay, B.ay, k),
+				s: lerp(A.s, B.s, k), rot: A.rot,
+				px: lerp(A.px, B.px, k), py: lerp(A.py, B.py, k),
+			};
+
+			// --- paso 2: la cámara se acerca a la plaqueta y vuelve
+			const s2 = steps[1];
+			if (s2.zoom > 1) {
+				const a = stepStart[1], b = a + s2.scroll;
+				const u = clamp01((p - a) / (b - a));
+				const z = Math.sin(Math.PI * clamp01(u * 1.15)) ** 2; // sube y baja
+				const pl = DP.parts.find((x) => x.id === 'plaqueta');
+				const fx = pl.fx + pl.w / 2, fy = pl.fy + pl.h / 2 + 30;
+				view.ax = lerp(view.ax, fx, z * 0.9);
+				view.ay = lerp(view.ay, fy, z * 0.9);
+				view.s = view.s * lerp(1, s2.zoom, z);
+			}
+
+			scene.style.transform =
+				`translate(${view.px}px, ${view.py}px) rotate(${view.rot}deg) scale(${view.s}) ` +
+				`translate(${-view.ax}px, ${-view.ay}px)`;
+
+			// Costura: el still con el que termina el engine se disuelve en las
+			// piezas. Las dos imágenes son casi la misma, así que no se nota.
+			placeStill(vw, vh);
+			const partsAlpha = ease(clamp01(p / SPLICE));
+			scene.style.opacity = String(partsAlpha);
+			stillEl.style.opacity = String(1 - partsAlpha);
+			stillEl.style.visibility = partsAlpha >= 0.999 ? 'hidden' : 'visible';
+
+			// --- piezas
+			for (const pt of DP.parts) {
+				const el = partEls.get(pt.id);
+				const i = pt.step - 1;
+				// Las piezas que comparten paso no arrancan juntas: un desfase
+				// corto hace que el movimiento se lea en vez de amontonarse.
+				const a = stepStart[i] + (pt.delay || 0) * steps[i].scroll;
+				const span = steps[i].scroll * (0.72 - (pt.delay || 0));
+				const u = ease(clamp01((p - a) / span));
+				const dx = (pt.fx - pt.ax) * u;
+				const dy = (pt.fy - pt.ay) * u;
+				el.style.transform = `translate(${dx}px, ${dy}px)`;
+				// las piezas internas aparecen al salir
+				el.style.opacity = pt.internal ? String(clamp01(u * 2.2)) : '1';
+			}
+
+			// --- texto del paso
+			let si = -1;
+			for (let i = 0; i < steps.length; i++) {
+				const a = stepStart[i], b = a + steps[i].scroll;
+				if (p >= a - 0.02 && p < b) { si = i; break; }
+			}
+			if (p >= stepStart[steps.length - 1] + steps[steps.length - 1].scroll) si = steps.length - 1;
+			const inSplice = p < SPLICE;
+			copy.style.opacity = inSplice ? '0' : '1';
+			if (si >= 0) {
+				const want = String(si + 1).padStart(2, '0') + ' / 06';
+				if (elCount.textContent !== want) {
+					elCount.textContent = want;
+					elTitle.textContent = TITLES[si];
+				}
+				chips.hidden = si !== 1;
+				if (si === 1) {
+					const a = stepStart[1];
+					const u = clamp01((p - a) / (steps[1].scroll * 0.8));
+					chipItems.forEach((li, n) => {
+						const t = clamp01((u - 0.25 - n * 0.18) / 0.18); // salen de a uno
+						li.style.opacity = String(t);
+						li.style.transform = `translateY(${(1 - t) * 8}px)`;
+					});
+				}
+			}
+
+			// --- cuadro final: nombres y flechas, de a una
+			const last = steps.length - 1;
+			const aL = stepStart[last];
+			const uL = clamp01((p - aL - steps[last].scroll * 0.25) / (steps[last].scroll * 0.6));
+			const order = ['aletas', 'motor', 'tubo-intermedio', 'tubo-bandera', 'paracaidas', 'tubo-corx', 'plaqueta', 'ojiva'];
+
+			order.forEach((id, n) => {
+				const pt = DP.parts.find((x) => x.id === id);
+				const el = labelEls.get(id);
+				const ln = lineEls.get(id);
+				const t = clamp01((uL - n * 0.085) / 0.2);
+
+				const hd = headEls.get(id);
+				const cxS = pt.fx + pt.w / 2;
+				const below = pt.side === 'below';
+				const from = below ? pt.fy + pt.h + 7 : pt.fy - 7;
+				const to = below ? 444 : 204;
+				const labelY = below ? 452 : 196;
+
+				const [x1, y1] = sceneToScreen(cxS, from);
+				const [x2, y2] = sceneToScreen(cxS, lerp(from, to, t));
+				ln.setAttribute('x1', x1.toFixed(1));
+				ln.setAttribute('y1', y1.toFixed(1));
+				ln.setAttribute('x2', x2.toFixed(1));
+				ln.setAttribute('y2', y2.toFixed(1));
+				ln.setAttribute('opacity', (t > 0.02 ? 0.95 : 0).toFixed(2));
+
+				// Punta de la flecha, en la dirección del trazo.
+				const vx = x2 - x1, vy = y2 - y1;
+				const len = Math.hypot(vx, vy) || 1;
+				const ux = vx / len, uy = vy / len;
+				const nx = -uy, ny = ux;
+				const A = 5, Wd = 3;
+				hd.setAttribute(
+					'd',
+					`M ${(x2 - ux * A + nx * Wd).toFixed(1)} ${(y2 - uy * A + ny * Wd).toFixed(1)} ` +
+					`L ${x2.toFixed(1)} ${y2.toFixed(1)} ` +
+					`L ${(x2 - ux * A - nx * Wd).toFixed(1)} ${(y2 - uy * A - ny * Wd).toFixed(1)}`,
+				);
+				hd.setAttribute('opacity', (t > 0.9 ? 0.95 : 0).toFixed(2));
+
+				const [lx, ly] = sceneToScreen(cxS, labelY);
+				el.style.left = `${lx.toFixed(1)}px`;
+				el.style.top = `${ly.toFixed(1)}px`;
+				el.style.opacity = String(clamp01((t - 0.55) / 0.45));
+				if (view.rot === -90) {
+					// escena girada: el nombre se lee horizontal, al costado de la pieza
+					el.style.transform = below
+						? 'translate(0, -50%)'
+						: 'translate(-100%, -50%)';
+				} else {
+					el.style.transform = below ? 'translate(-50%, 0)' : 'translate(-50%, -100%)';
+				}
+			});
+		}
+
+		let raf = 0, running = false;
+		const loop = (now) => { render(clock(now || performance.now())); raf = requestAnimationFrame(loop); };
+		const io = new IntersectionObserver((es) => {
+			for (const e of es) {
+				if (e.isIntersecting && !running) { running = true; loop(); }
+				else if (!e.isIntersecting && running) { running = false; cancelAnimationFrame(raf); }
+			}
+		}, { rootMargin: '120px' });
+		io.observe(root);
+
+		function snap() {
+			const vh = stage.clientHeight || innerHeight;
+			const rect = root.getBoundingClientRect();
+			follower.reset(Math.min(Math.max(-rect.top, 0), root.offsetHeight - vh) / vh);
+			render();
+		}
+
+		let lastW = innerWidth;
+		addEventListener('resize', () => {
+			if (isMobile() && innerWidth === lastW) return;
+			lastW = innerWidth;
+			applyStillSource();
+			snap();
+		}, { passive: true });
+
+		function applyStillSource() {
+			const want = isMobile() ? stillEl.dataset.srcMobile : stillEl.dataset.srcDesktop;
+			if (stillEl.getAttribute('src') !== want) stillEl.setAttribute('src', want);
+		}
+
+		applyStillSource();
+		snap();
+	})();
+</script>
