@@ -125,9 +125,11 @@ export const PARADAS: Parada[] = [
 
 /** Tramos de video entre paradas. Comparten el frame de unión con la parada. */
 export const CONNECTORS = [
-	// `from` es el índice global (0 = frame 1 del master) del primer cuadro.
-	{ src: '/rocket/video/tramo-1.mp4', srcMobile: '/rocket/video/tramo-1-m.mp4', frames: 108, from: 0 },
-	{ src: '/rocket/video/tramo-2.mp4', srcMobile: '/rocket/video/tramo-2-m.mp4', frames: 103, from: 107 },
+	// `fromSrc`/`toSrc`: qué tramo del master cubre cada archivo, en frames de 24 fps.
+	// `frames` sale de ffprobe sobre el archivo ya interpolado, no de una cuenta:
+	// minterpolate no devuelve exactamente el doble.
+	{ src: '/rocket/video/tramo-1.mp4', srcMobile: '/rocket/video/tramo-1-m.mp4', frames: 213, fromSrc: 0,   toSrc: 107 },
+	{ src: '/rocket/video/tramo-2.mp4', srcMobile: '/rocket/video/tramo-2-m.mp4', frames: 203, fromSrc: 107, toSrc: 209 },
 ];
 
 /** Alturas de scroll, en viewports.
@@ -150,7 +152,7 @@ export const TIMING = {
  *  un 40 % menos nítidos que los reales y quedan muy cerca de una mezcla de
  *  los vecinos, o sea que la estimación de movimiento falla y promedia. Eso
  *  daría un pulso nítido/blando en cuadros alternos, peor que el original. */
-export const LAUNCH = { fps: 24, frames: 210 } as const;
+export const LAUNCH = { fps: 48, srcFps: 24, frames: 210 } as const;
 
 /* Encuadre del clip de celular: los frames 9:16 se generaron rotando el cohete
    para que quede vertical. En el frame 210 el eje de escena (640, 359.5) cae
