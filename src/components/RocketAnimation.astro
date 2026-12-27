@@ -591,7 +591,11 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		const FIN_VUELO = engine.total;                       // intro + vuelo
 		const FIN_HOLD = FIN_VUELO + CFG.holdFin;             // último cuadro quieto
 		const FIN_FUNDIDO = FIN_HOLD + CFG.fundido;           // cruce a las piezas
-		const TOTAL = FIN_FUNDIDO + despiece.total;
+		// El despiece se apaga antes de que la sección termine, así la del 3D
+		// entra con el sticky ya invisible y nunca se ven dos cohetes.
+		const SALIDA = 0.5;
+		const FIN_DESPIECE = FIN_FUNDIDO + despiece.total;
+		const TOTAL = FIN_DESPIECE + SALIDA;
 		root.style.height = `${TOTAL * 100 + 100}svh`;
 
 		const esCel = () => matchMedia('(hover: none) and (pointer: coarse)').matches
@@ -616,6 +620,9 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			capaVuelo.style.visibility = cruce >= 0.999 ? 'hidden' : 'visible';
 			capaDp.style.opacity = String(cruce);
 			capaDp.style.visibility = cruce <= 0.001 ? 'hidden' : 'visible';
+
+			// salida: se funde a negro antes de que el sticky empiece a irse
+			sticky.style.opacity = String(1 - smoothBand(p, FIN_DESPIECE, TOTAL));
 
 			root.dataset.p = p.toFixed(4);
 		}

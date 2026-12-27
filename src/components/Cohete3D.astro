@@ -1,0 +1,238 @@
+---
+/**
+ * El cohete en 3D, girando sobre su eje.
+ *
+ * Va después del despiece. La escena de Three.js y el modelo se cargan recién
+ * cuando falta cerca de una pantalla para llegar, así no pesan en la carga
+ * inicial ni compiten con los dos tramos de video.
+ *
+ * Si el .glb no está (está fuera del repo hasta tener el permiso del plano),
+ * la sección se ve igual con su texto y no tira ningún error.
+ */
+const CFG = {
+	modelo: '/models/corx-min.glb',
+	anguloGrados: 45,     // inclinado hacia la derecha
+	velocidad: 0.45,      // giro sobre su eje, radianes por segundo
+	// Tomados de los recortes del video, para que el 3D sea el mismo cohete.
+	// El GLB trae cofia, bancada y aletas con un material casi negro; en el
+	// video esas piezas son claras, apenas más apagadas que el fuselaje.
+	colorClaro: [0.5556, 0.5830, 0.5794],    // fuselaje  #c4c8c8
+	colorOscuro: [0.4830, 0.5018, 0.4843],   // cofia, bancada y aletas  #b8bbb9
+};
+---
+
+<section class="c3d" id="cohete-3d" data-c3d aria-labelledby="c3d-titulo">
+	<div class="c3d__vista">
+		<canvas data-c3d-canvas aria-hidden="true"></canvas>
+	</div>
+	<div class="c3d__texto">
+		<h2 class="t-h1" id="c3d-titulo">Este es nuestro cohete.</h2>
+		<p class="t-body">
+			Lo diseñamos y construimos estudiantes de la UTN Facultad Regional Córdoba.
+		</p>
+	</div>
+</section>
+
+<style>
+	.c3d {
+		position: relative;
+		min-height: 100svh;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		align-items: center;
+		background: #000;
+		opacity: 0;
+		/* El despiece termina de irse antes de que esto entre: nunca hay dos
+		   cohetes a la vez. La opacidad la maneja el script. */
+		will-change: opacity;
+	}
+
+	.c3d__vista {
+		position: relative;
+		height: 100svh;
+		min-width: 0;
+	}
+	.c3d__vista canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.c3d__texto {
+		display: grid;
+		gap: var(--space-200);
+		max-width: 460px;
+		padding-right: clamp(var(--space-300), 6vw, 104px);
+	}
+
+	@media (max-width: 860px) {
+		.c3d {
+			grid-template-columns: 1fr;
+			align-content: center;
+			gap: var(--space-400);
+			padding: var(--space-900) var(--space-300) var(--space-700);
+		}
+		.c3d__vista { height: 56svh; }
+		.c3d__texto { max-width: none; padding-right: 0; }
+	}
+
+	/* Sin el modelo la sección sigue siendo una sección de texto válida. */
+	.c3d[data-sin-modelo='1'] .c3d__vista { display: none; }
+	@media (min-width: 861px) {
+		.c3d[data-sin-modelo='1'] { grid-template-columns: 1fr; justify-items: center; }
+		.c3d[data-sin-modelo='1'] .c3d__texto { padding: 0 var(--space-300); text-align: center; }
+	}
+</style>
+
+<script type="application/json" data-c3d-cfg set:html={JSON.stringify(CFG)}></script>
+
+<script type="module">
+	import { createFollower, createClock, clamp01 } from '../scripts/motion';
+
+	const sec = document.querySelector('[data-c3d]');
+	if (sec) {
+		const CFG = JSON.parse(document.querySelector('[data-c3d-cfg]').textContent);
+		const canvas = sec.querySelector('[data-c3d-canvas]');
+		const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		/* --- aparición: el despiece ya se fue cuando esto empieza a entrar --- */
+		const entrada = createFollower(0.16);
+		const reloj = createClock();
+		let escena = null;      // se llena cuando carga Three
+		let visible = false;
+		let raf = 0;
+
+		function opacidad() {
+			const r = sec.getBoundingClientRect();
+			const vh = innerHeight;
+			// 0 cuando todavía está abajo del todo, 1 cuando entró media pantalla
+			return clamp01((vh - r.top) / (vh * 0.55));
+		}
+
+		/* --- carga diferida: Three y el modelo, a una pantalla de distancia --- */
+        let pedido = false;
+		async function cargar() {
+			if (pedido) return;
+			pedido = true;
+			let THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment;
+			try {
+				[THREE, { GLTFLoader }, { MeshoptDecoder }, { RoomEnvironment }] = await Promise.all([
+					import('three'),
+					import('three/examples/jsm/loaders/GLTFLoader.js'),
+					import('three/examples/jsm/libs/meshopt_decoder.module.js'),
+					import('three/examples/jsm/environments/RoomEnvironment.js'),
+				]);
+			} catch {
+				sec.dataset.sinModelo = '1';
+				return;
+			}
+
+			const render = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+			render.setPixelRatio(Math.min(devicePixelRatio, 2));
+			render.toneMapping = THREE.ACESFilmicToneMapping;
+			render.toneMappingExposure = 0.95;
+
+			const sc = new THREE.Scene();
+			sc.environment = new THREE.PMREMGenerator(render).fromScene(new RoomEnvironment(), 0.04).texture;
+			sc.environmentIntensity = 0.16;
+			const luz = new THREE.DirectionalLight(0xffffff, 2.8); luz.position.set(5, 3, 2.2);
+			const contra = new THREE.DirectionalLight(0x9fc4ff, 4); contra.position.set(-4, 1.5, -3);
+			sc.add(luz, contra);
+
+			const cam = new THREE.PerspectiveCamera(28, 1, 0.01, 50);
+			// pose = la inclinación fija; giro = la vuelta sobre su eje
+			const pose = new THREE.Group(), giro = new THREE.Group();
+			pose.add(giro); sc.add(pose);
+			pose.rotation.z = -THREE.MathUtils.degToRad(CFG.anguloGrados);
+
+			// El encuadre sale de la geometría cargada, no de números fijos.
+			// `radio` es la distancia máxima al eje de giro: el modelo venía
+			// descentrado 29 mm en X, así que al girar barría más ancho del que
+			// sugiere su diámetro y la silueta se salía de cuadro.
+			let largo = 1.45, radio = 0.105;
+			const HOLGURA = 1.12;
+			function medir() {
+				const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+				render.setSize(w, h, false);
+				cam.aspect = w / h;
+				const a = THREE.MathUtils.degToRad(CFG.anguloGrados);
+				const anchoX = largo * Math.sin(a) + 2 * radio * Math.cos(a);
+				const anchoY = largo * Math.cos(a) + 2 * radio * Math.sin(a);
+				const t = Math.tan(THREE.MathUtils.degToRad(14));
+				cam.position.set(0, 0, Math.max(
+					(anchoY / 2) * HOLGURA / t,
+					(anchoX / 2) * HOLGURA / (t * cam.aspect),
+				));
+				cam.updateProjectionMatrix();
+			}
+
+			let listo = false;
+			new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
+				CFG.modelo,
+				({ scene }) => {
+					scene.traverse((o) => {
+						if (!o.isMesh) return;
+						o.material.side = THREE.DoubleSide;
+						// los colores salen de los fotogramas del video
+						const c = /oscuro/i.test(o.material.name) ? CFG.colorOscuro : CFG.colorClaro;
+						o.material.color.setRGB(c[0], c[1], c[2]);
+					});
+					giro.add(scene);
+
+					// Centrar sobre el eje de giro y medir el modelo de verdad.
+					scene.updateMatrixWorld(true);
+					const caja = new THREE.Box3().setFromObject(scene);
+					const centro = caja.getCenter(new THREE.Vector3());
+					scene.position.sub(centro);
+					scene.updateMatrixWorld(true);
+					const tam = caja.getSize(new THREE.Vector3());
+					largo = tam.y;
+					radio = Math.max(tam.x, tam.z) / 2;
+
+					listo = true;
+					medir();
+					escena = { render, sc, cam, giro, medir, THREE };
+					dibujar(0);
+				},
+				undefined,
+				() => { sec.dataset.sinModelo = '1'; },   // sin modelo: queda el texto
+			);
+
+			addEventListener('resize', () => { if (listo) medir(); }, { passive: true });
+		}
+
+		function dibujar(dt) {
+			if (!escena) return;
+			if (!quieto) escena.giro.rotation.y += CFG.velocidad * dt;
+			escena.render.render(escena.sc, escena.cam);
+		}
+
+		function bucle(now) {
+			const dt = Math.min(0.05, reloj(now || performance.now()));
+			sec.style.opacity = String(entrada.step(opacidad(), dt));
+			dibujar(dt);
+			raf = requestAnimationFrame(bucle);
+		}
+
+		// Se dibuja sólo mientras está a la vista.
+		const verSeccion = new IntersectionObserver((es) => {
+			for (const e of es) {
+				visible = e.isIntersecting;
+				if (visible && !raf) {
+					if (quieto) { sec.style.opacity = '1'; dibujar(0); }
+					else { raf = requestAnimationFrame(bucle); }
+				} else if (!visible && raf) {
+					cancelAnimationFrame(raf); raf = 0;
+				}
+			}
+		}, { rootMargin: '10% 0px' });
+		verSeccion.observe(sec);
+
+		// Three y el modelo: cuando falta cerca de una pantalla.
+		new IntersectionObserver((es, obs) => {
+			if (!es.some((e) => e.isIntersecting)) return;
+			obs.disconnect();
+			cargar();
+		}, { rootMargin: '100% 0px' }).observe(sec);
+	}
+</script>
