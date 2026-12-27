@@ -38,5 +38,6 @@ pnpm-debug.log*
 web-corx/
 # Lleva el GLB embebido en base64: son 4,24 MB de modelo disfrazados de HTML.
 demo-corx.html
-# Nota interna de trabajo; el repo es público.
+# Notas internas de trabajo; el repo es público.
 PROMPT.md
+ESTADO.md
