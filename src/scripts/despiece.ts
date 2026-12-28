@@ -7,16 +7,7 @@
    --------------------------------------------------------------------------- */
 
 import { smootherstep, clamp01, lerp } from './motion';
-import { mediaFit } from './framing';
-
-const TITULOS = [
-	'Se separa la ojiva',
-	'Se corre el tubo CORX y aparece la plaqueta',
-	'Sale el paracaídas',
-	'Se separan el tubo con la bandera y el intermedio',
-	'El motor sale por atrás de las aletas',
-	'Las ocho piezas del CORX',
-];
+import { mediaFit, esVertical } from './framing';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TRAZO = '#8b9199';
@@ -27,8 +18,8 @@ export function createDespiece(root: HTMLElement, DP: any) {
 	const copy = root.querySelector('[data-dp-copy]') as HTMLElement;
 	const elCount = root.querySelector('[data-dp-count]') as HTMLElement;
 	const elTitle = root.querySelector('[data-dp-title]') as HTMLElement;
-	const chips = root.querySelector('[data-dp-chips]') as HTMLElement;
-	const chipItems = [...chips.querySelectorAll('li')] as HTMLElement[];
+	const tabs = [...root.querySelectorAll('[data-dp-tab]')] as HTMLElement[];
+	const rellenos = tabs.map((t) => t.querySelector('i') as HTMLElement);
 
 	const steps = DP.steps;
 	const HOLD = DP.timing.hold;
@@ -40,11 +31,9 @@ export function createDespiece(root: HTMLElement, DP: any) {
 	/** Alturas de viewport que consume el despiece. */
 	const TOTAL = steps.reduce((a: number, s: any) => a + s.scroll, 0) + HOLD;
 
-	const coarse = matchMedia('(hover: none) and (pointer: coarse)');
-	const smallMQ = matchMedia('(max-width: 860px)');
 	// Incluye el caso de escritorio con respaldo en canvas: ahí el vuelo usa el
 	// recuadro 9:16 y el despiece tiene que seguirlo para que la costura cierre.
-	const isMobile = () => coarse.matches || smallMQ.matches
+	const isMobile = () => esVertical()
 		|| document.documentElement.dataset.corxCanvas === '1';
 
 	const todas = [...DP.parts, ...DP.extras];
@@ -90,11 +79,11 @@ export function createDespiece(root: HTMLElement, DP: any) {
 	function openView(vw: number, vh: number) {
 		const C = DP.content;
 		if (isMobile()) {
-			const s = Math.min((vw * 0.92) / C.h, (vh * 0.68) / C.w);
-			return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: -90, px: vw / 2, py: vh * 0.46 + 24 };
+			const s = Math.min((vw * 0.92) / C.h, (vh * 0.6) / C.w);
+			return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: -90, px: vw / 2, py: vh * 0.4 };
 		}
-		const s = Math.min((vw * 0.88) / C.w, (vh * 0.62) / C.h);
-		return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: 0, px: vw / 2, py: vh * 0.44 };
+		const s = Math.min((vw * 0.88) / C.w, (vh * 0.56) / C.h);
+		return { ax: C.x + C.w / 2, ay: C.y + C.h / 2, s, rot: 0, px: vw / 2, py: vh * 0.41 };
 	}
 
 	let view: any = null;
@@ -163,17 +152,13 @@ export function createDespiece(root: HTMLElement, DP: any) {
 			const want = String(si + 1).padStart(2, '0') + ' / 06';
 			if (elCount.textContent !== want) {
 				elCount.textContent = want;
-				elTitle.textContent = TITULOS[si];
+				elTitle.textContent = steps[si].title;
 			}
-			(chips as any).hidden = si !== 1;
-			if (si === 1) {
-				const u = clamp01((p - stepStart[1]) / (steps[1].scroll * 0.8));
-				chipItems.forEach((li, n) => {
-					const t = clamp01((u - 0.25 - n * 0.18) / 0.18);
-					li.style.opacity = String(t);
-					li.style.transform = `translateY(${(1 - t) * 8}px)`;
-				});
-			}
+			tabs.forEach((t, n) => {
+				if (n === si) t.setAttribute('aria-current', 'step'); else t.removeAttribute('aria-current');
+				const u = clamp01((p - stepStart[n]) / steps[n].scroll);
+				rellenos[n].style.transform = `scaleX(${u.toFixed(3)})`;
+			});
 		}
 
 		// Cuadro final: nombres y flechas, de a una
@@ -227,5 +212,5 @@ export function createDespiece(root: HTMLElement, DP: any) {
 		});
 	}
 
-	return { total: TOTAL, render, layout: () => render(0) };
+	return { total: TOTAL, stepStart, steps, render, layout: () => render(0) };
 }

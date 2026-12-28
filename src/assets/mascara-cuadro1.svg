@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <!-- Contorno del cohete y el riel en el cuadro 1 de videoDespliegue.mp4.
+       Lo genera tools/mascara-cuadro1.py a partir del cuadro a 1280x720; no
+       editar a mano. Es una máscara, no un dibujo: blanco donde se ve el
+       cohete, transparente donde no, y va con mask-image sobre una copia del
+       mismo cuadro. El contorno está corrido 1 px hacia adentro y el borde se
+       suaviza solo, con el antialias del vector: no lleva filtro, porque un
+       feGaussianBlur hace que el navegador rasterice la máscara y el borde se
+       ensucia. La base se funde a negro entre y=642 e y=656 para
+       dejar afuera el trípode, el pasto y el horizonte. -->
+  <defs>
+    <linearGradient id="base" x1="0" y1="642" x2="0" y2="656" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="1"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M638.12 69.03L639.40 69.32L641.82 73.93L643.02 76.86L645.38 85.50L649.21 85.50L648.81 38.32L653.80 37.32L653.80 35.91L654.80 34.50L657.03 34.50L657.03 34.91L658.52 36.40L662.52 37.40L663.03 37.92L667.81 593.33L673.02 594.34L673.40 602.15L674.31 602.56L673.67 602.89L673.41 607.52L673.67 633.68L668.17 634.67L668.30 657.50L658.88 657.50L658.88 649.79L647.55 645.51L630.71 644.50L623.97 643.57L623.23 642.52L600.68 641.50L589.18 640.58L589.25 631.50L588.82 626.45L589.01 615.59L589.36 613.50L589.07 610.50L589.33 594.12L611.45 575.27L620.90 566.35L624.18 565.21L625.42 113.62L626.95 102.60L630.15 88.75L633.18 78.83L636.91 69.31Z" fill="url(#base)"/>
+</svg>

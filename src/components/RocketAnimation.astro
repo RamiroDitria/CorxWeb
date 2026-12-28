@@ -11,7 +11,11 @@
  *   intro + vuelo | sostén del último cuadro | fundido | pasos del despiece
  */
 import { PARADAS, CONNECTORS, SCENE, TIMING, LAUNCH, PARTS, STEPS, PART_SCALE,
-         CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, EXTRA_LABELS } from '../data/scene';
+         CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, EXTRA_LABELS, HERO, CORTE, GIRO } from '../data/scene';
+import mascara from '../assets/mascara-cuadro1.svg';
+
+/* Lo que falta escribir se marca sólo mientras se desarrolla. */
+const dev = import.meta.env.DEV;
 
 const STILLS = [
 	{ p: PARADAS[0], i: 0 },
@@ -34,6 +38,9 @@ const CFG = {
 		t: TIMING, launch: LAUNCH, conn: CONNECTORS,
 		// Única fuente en táctil, y respaldo en escritorio.
 		seq: { base: '/rocket/seq', count: LAUNCH.frames, w: MOBILE_FRAME.w, h: MOBILE_FRAME.h },
+		cajas: PARADAS.map((p) => p.corre ?? null),
+		corte: CORTE,
+		giro: GIRO,
 	},
 	despiece: {
 		parts: parts.map((p) => ({
@@ -41,7 +48,7 @@ const CFG = {
 			fx: p.fx, fy: p.fy, step: p.step, internal: !!p.internal,
 			side: p.labelSide, delay: p.delay,
 		})),
-		steps: STEPS.map((s) => ({ n: s.n, scroll: s.scroll, zoom: s.zoom || 1 })),
+		steps: STEPS.map((s) => ({ n: s.n, title: s.title, scroll: s.scroll, zoom: s.zoom || 1 })),
 		extras: EXTRA_LABELS,
 		scene: SCENE, content: CONTENT_BOX, mobile: MOBILE_FRAME, timing: DESPIECE_TIMING,
 	},
@@ -49,11 +56,15 @@ const CFG = {
 	fundido: FUNDIDO,
 };
 
-/* Destinos del menú, dentro de la única pista. */
-const anchorsVh = PARADAS.map(
-	(_, i) => (TIMING.intro + i * (TIMING.parada + TIMING.conn) + TIMING.parada / 2) * 100,
-);
-const vueloVh = (TIMING.intro + TIMING.parada * 3 + TIMING.conn * 2);
+/* Destinos del menú, dentro de la única pista. Las corridas no son todas
+   iguales, así que se acumulan. */
+const anchorsVh: number[] = [];
+let acc = TIMING.intro;
+for (let i = 0; i < PARADAS.length; i++) {
+	anchorsVh.push((acc + TIMING.parada / 2) * 100);
+	acc += TIMING.parada + (TIMING.conns[i] ?? 0);
+}
+const vueloVh = acc;
 const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 ---
 
@@ -76,9 +87,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 						data-src-mobile={p.stillMobile}
 						alt={i === 0
 							? 'El cohete CORX en la rampa de lanzamiento'
-							: i === 1
-								? 'El CORX en vuelo entre las nubes'
-								: 'El CORX horizontal sobre fondo negro'}
+							: 'El CORX horizontal sobre fondo negro'}
 						width={SCENE.w}
 						height={SCENE.h}
 						fetchpriority={i === 0 ? 'high' : undefined}
@@ -98,26 +107,38 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 					></video>
 				))}
 				<canvas class="layer" data-canvas width="404" height="720" aria-hidden="true"></canvas>
+				<canvas class="layer giro" data-giro aria-hidden="true"></canvas>
+				<div class="borde" data-borde aria-hidden="true"></div>
+				<div class="velo" data-velo aria-hidden="true"></div>
+				<img
+					class="layer heroe"
+					data-heroe
+					src={PARADAS[0].still}
+					data-src-desktop={PARADAS[0].still}
+					data-src-mobile={PARADAS[0].stillMobile}
+					style={`--mascara:url("${mascara.src}")`}
+					alt=""
+					width={SCENE.w}
+					height={SCENE.h}
+				/>
 			</div>
-			<div class="scrim scrim--side" data-scrim-side aria-hidden="true"></div>
-			<div class="scrim scrim--below" data-scrim-below aria-hidden="true"></div>
+			<div class="sombra" data-sombra aria-hidden="true"></div>
 		</div>
 
-		<div class="intro" data-intro>
-			<h1 class="intro__word t-display" data-letters aria-label="CORX">
-				<span aria-hidden="true">C</span><span aria-hidden="true">O</span
-				><span aria-hidden="true">R</span><span aria-hidden="true">X</span>
-			</h1>
-			<p class="intro__sub">UTN FRC</p>
+		<div class="copy copy--hero" data-hero-copy>
+			<p class="t-mega t-mega--hero">{HERO.lineas.map((l) => <span>{l + ' '}</span>)}</p>
+			<p class="cue"><i aria-hidden="true"></i>Deslizá para ver</p>
 		</div>
 
 		{PARADAS.map((p, i) => (
 			<div class="copy" data-copy={i} data-pos={p.textPos}>
-				<p class="t-eyebrow">{p.label}</p>
-				<h2 class="t-h1">{p.title}</h2>
-				{p.body
-					? <p class="t-body">{p.body}</p>
-					: <p class="copy__todo"><span class="pendiente">A completar</span></p>}
+				<h2 class="t-mega">{p.lineas.map((l) => <span>{l}</span>)}</h2>
+				{p.body && <p class="t-body">{p.body}</p>}
+				{p.corre && <p class="girar" data-girar hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12c0 2.2-3.6 4-8 4s-8-1.8-8-4 3.6-4 8-4c2.3 0 4.4.5 5.8 1.3M18.5 5.5v4h-4" /></svg>
+					Arrastralo para girarlo
+				</p>}
+				{!p.body && dev && <p class="falta">Falta este texto</p>}
 			</div>
 		))}
 
@@ -155,43 +176,36 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		</div>
 
 		<div class="dp-copy" data-dp-copy>
-			<p class="t-eyebrow" data-dp-count></p>
-			<h2 class="t-h2" data-dp-title></h2>
-			<p class="dp-copy__todo"><span class="pendiente">A completar</span></p>
-			<ul class="dp-chips" data-dp-chips hidden>
-				<li><span class="pendiente">A completar</span></li>
-				<li><span class="pendiente">A completar</span></li>
-				<li><span class="pendiente">A completar</span></li>
-			</ul>
+			<p class="dp-copy__n" data-dp-count></p>
+			<h2 class="t-mega t-mega--dp" data-dp-title></h2>
+			<ol class="dp-tabs">
+				{STEPS.map((p) => (
+					<li><button type="button" data-dp-tab><span class="dp-tabs__barra"><i></i></span><span class="dp-tabs__txt">{p.tab}</span></button></li>
+				))}
+			</ol>
 		</div>
 	</div>
-
+		<span class="avance" aria-hidden="true"><i data-avance></i></span>
 	</div>
 </section>
 
 {/* Versión sin movimiento: sólo imágenes fijas con su texto. */}
 <section class="static" aria-label="Vuelo del CORX">
-	<div class="static__intro">
-		<h1 class="t-display">CORX</h1>
-		<p class="intro__sub">UTN FRC</p>
-	</div>
 	{PARADAS.map((p, i) => (
 		<article class="static__item" id={`${p.id}-rm`}>
 			<img src={p.still} alt="" width={SCENE.w} height={SCENE.h} loading="lazy" decoding="async" />
 			<div class="static__copy">
-				<p class="t-eyebrow">{p.label}</p>
-				<h2 class="t-h2">{p.title}</h2>
-				{p.body ? <p class="t-body">{p.body}</p> : <p><span class="pendiente">A completar</span></p>}
+				<h2 class="t-mega">{p.lineas.map((l) => <span>{l}</span>)}</h2>
+				{p.body && <p class="t-body">{p.body}</p>}
 			</div>
 		</article>
 	))}
 </section>
 
 {/* Sin movimiento: el cuadro final quieto, con sus nombres. */}
-<section class="dp-static" aria-label="Despiece del CORX">
+<section class="dp-static" id="despiece-fijo" aria-label="Despiece del CORX">
 	<div class="dp-static__head">
-		<p class="t-eyebrow">Despiece</p>
-		<h2 class="t-h2">Las ocho piezas del CORX</h2>
+		<h2 class="t-mega">Las ocho piezas</h2>
 	</div>
 	<div class="dp-static__box">
 		{parts.map((p) => (
@@ -214,13 +228,6 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			>{p.name}</span>
 		))}
 	</div>
-	<ol class="dp-static__steps">
-		{STEPS.map((s) => (
-			<li class="t-body-sm">
-				<strong>{s.title}.</strong> <span class="pendiente">A completar</span>
-			</li>
-		))}
-	</ol>
 </section>
 
 <style>
@@ -253,21 +260,6 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		will-change: opacity;
 	}
 
-	.track--sinuso {
-		position: relative;
-		/* La altura real la pone el script según los tramos. */
-		height: 640vh;
-		background: var(--bg);
-	}
-
-	.anchor {
-		position: absolute;
-		left: 0;
-		width: 1px;
-		height: 1px;
-		pointer-events: none;
-	}
-
 	.stage { overflow: hidden; }
 
 	.media {
@@ -294,86 +286,98 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	}
 	canvas.layer { inset: auto; top: 0; left: 0; background: #000; }
 
-	/* Degradado sólo del lado del texto, para que se lea sobre el cielo.
-	   La opacidad la maneja el script: sube con el texto de la parada. */
-	.scrim {
+	/* El velo negro de la apertura y del corte, y arriba el cohete recortado.
+	   El recuadro vertical es el mismo cuadro cortado desde x=438. */
+	.velo, .borde { position: absolute; inset: -2px; pointer-events: none; }
+	.velo { background: #000; will-change: opacity; }
+	.heroe {
+		opacity: 1;
+		pointer-events: none;
+		-webkit-mask: var(--mascara) 0 0 / 1280px 720px no-repeat;
+		mask: var(--mascara) 0 0 / 1280px 720px no-repeat;
+	}
+	.frame[data-vertical='1'] .heroe { -webkit-mask-position: -438px 0; mask-position: -438px 0; }
+	.borde {
+		opacity: 0;
+		background:
+			linear-gradient(180deg, #000 0, transparent 9%),
+			linear-gradient(0deg, #000 0, transparent 13%);
+	}
+	.borde[data-costados='1'] {
+		background:
+			linear-gradient(180deg, #000 0, transparent 9%),
+			linear-gradient(0deg, #000 0, transparent 13%),
+			linear-gradient(90deg, #000 0, transparent 22%, transparent 78%, #000);
+	}
+	/* Sombra bajo los títulos, para que se lean sobre el cielo. */
+	.sombra {
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
 		opacity: 0;
-	}
-	.scrim--side {
-		background: linear-gradient(90deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.62) 24%, rgba(0, 0, 0, 0) 52%);
-	}
-	.scrim--below {
-		background: linear-gradient(0deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 22%, rgba(0, 0, 0, 0) 46%);
+		background:
+			linear-gradient(0deg, rgba(0, 0, 0, 0.86) 0, rgba(0, 0, 0, 0.5) 26%, transparent 56%),
+			linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0, transparent 46%);
 	}
 
-	/* Intro ---------------------------------------------------------------- */
-	.intro {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-content: center;
-		justify-items: center;
-		gap: var(--space-200);
-		text-align: center;
-		will-change: opacity;
-	}
-	.intro__word {
-		display: flex;
-		gap: 0.06em;
-		margin: 0;
-	}
-	.intro__word span {
-		display: inline-block;
-		opacity: 0;
-		transform: translateY(0.22em);
-		animation: letter-in 760ms var(--curve) forwards;
-	}
-	.intro__word span:nth-child(1) { animation-delay: 120ms; }
-	.intro__word span:nth-child(2) { animation-delay: 230ms; }
-	.intro__word span:nth-child(3) { animation-delay: 340ms; }
-	.intro__word span:nth-child(4) { animation-delay: 450ms; }
-
-	@keyframes letter-in {
-		to { opacity: 1; transform: none; }
-	}
-
-	.intro__sub {
-		font-family: var(--font-display);
-		font-weight: 500;
-		font-size: clamp(0.875rem, 2.2vw, 1.125rem);
-		letter-spacing: 0.42em;
-		text-indent: 0.42em;
-		color: var(--ink-soft);
-		opacity: 0;
-		animation: letter-in 760ms var(--curve) 620ms forwards;
-	}
-
-	/* Texto de cada parada -------------------------------------------------- */
+	/* Títulos ---------------------------------------------------------------- */
 	.copy {
 		position: absolute;
-		max-width: 420px;
+		left: var(--margen);
+		bottom: calc(var(--margen) + env(safe-area-inset-bottom));
 		display: grid;
-		gap: var(--space-100);
+		gap: var(--space-300);
 		opacity: 0;
 		pointer-events: none;
-		will-change: opacity, transform;
+		will-change: opacity;
 	}
-	.copy[data-pos='side'] {
-		left: clamp(var(--space-300), 6vw, 104px);
-		top: 50%;
-		transform: translateY(-50%);
+	.copy .t-body { max-width: 34ch; font-size: 1.125rem; line-height: 1.5; }
+	.copy[data-pos='der'] { left: 58vw; right: var(--margen); }
+	.copy--hero { opacity: 1; }
+	.falta { font-size: 0.875rem; color: var(--ink-dim); }
+
+	/* El cohete que gira: se puede agarrar con el mouse o con el dedo. */
+	.giro { opacity: 0; visibility: hidden; pointer-events: none; touch-action: pan-y; cursor: grab; }
+	.giro[data-agarrable='1'] { pointer-events: auto; }
+	.giro[data-agarrado='1'] { cursor: grabbing; }
+	.girar { display: flex; align-items: center; gap: var(--space-100); font-size: 1rem; color: var(--ink-soft); }
+	.girar[hidden] { display: none; }
+	.girar svg { width: 24px; height: 24px; fill: none; stroke: var(--celeste); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+	.cue {
+		display: flex;
+		align-items: center;
+		gap: var(--space-100);
+		font-size: 1rem;
+		color: var(--ink-soft);
 	}
-	.copy[data-pos='below'] {
+	.cue i {
+		position: relative;
+		width: 20px;
+		height: 32px;
+		border: 1.5px solid currentColor;
+		border-radius: 999px;
+	}
+	.cue i::after {
+		content: '';
+		position: absolute;
 		left: 50%;
-		bottom: clamp(var(--space-500), 9vh, 92px);
-		transform: translateX(-50%);
-		text-align: center;
-		justify-items: center;
+		top: 6px;
+		width: 2px;
+		height: 7px;
+		margin-left: -1px;
+		border-radius: 2px;
+		background: var(--celeste);
+		animation: cue 2.2s var(--curve) infinite;
 	}
-	.copy__todo { margin-top: var(--space-50); }
+	@keyframes cue {
+		0% { transform: none; opacity: 1; }
+		60%, 100% { transform: translateY(10px); opacity: 0; }
+	}
+
+	/* Cuánto falta del recorrido. */
+	.avance { position: absolute; inset: 0 0 auto; height: 3px; pointer-events: none; }
+	.avance i { display: block; height: 100%; background: var(--celeste); transform: scaleX(0); transform-origin: 0 0; }
 
 	/* Carga ----------------------------------------------------------------- */
 	.loading {
@@ -405,54 +409,21 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 
 	/* Versión estática ------------------------------------------------------ */
 	.static { display: none; }
-	.static__intro {
-		min-height: 60svh;
-		display: grid;
-		place-content: center;
-		justify-items: center;
-		gap: var(--space-200);
-		text-align: center;
-	}
-	.static__intro .intro__sub { opacity: 1; animation: none; }
 	.static__item { padding: 0 0 var(--space-700); }
 	.static__copy {
 		display: grid;
 		gap: var(--space-100);
-		max-width: 680px;
-		margin: var(--space-300) auto 0;
-		padding: 0 var(--space-300);
+		margin: var(--space-300) 0 0;
+		padding: 0 var(--margen);
 	}
 
 	@media (max-width: 860px) {
-		.copy { max-width: none; width: min(46vw, 230px); }
-		.copy[data-pos='side'],
-		.copy[data-pos='below'] {
-			left: var(--space-300);
-			right: auto;
-			top: 50%;
-			bottom: auto;
-			transform: translateY(-50%);
-			text-align: left;
-			justify-items: start;
-		}
+		.copy { gap: var(--space-200); }
+		.copy[data-pos='der'] { left: var(--margen); }
+		.copy .t-body { font-size: 1rem; }
 	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.track--sinuso { display: none; }
-		.static { display: block; }
-	}
-
-
 
 	.dp-stage { overflow: hidden; }
-
-	.dp-still {
-		position: absolute;
-		top: 0;
-		left: 0;
-		transform-origin: 0 0;
-		will-change: transform, opacity;
-	}
 
 	.dp-scene {
 		position: absolute;
@@ -484,9 +455,9 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	.dp-labels { position: absolute; inset: 0; pointer-events: none; }
 	.dp-label {
 		position: absolute;
-		font-family: var(--font-display);
+		font-family: var(--font-titulo);
 		font-weight: 600;
-		font-size: 0.8125rem;
+		font-size: 1rem;
 		line-height: 1.1;
 		letter-spacing: 0.01em;
 		color: var(--ink);
@@ -495,44 +466,69 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		will-change: opacity, transform;
 	}
 
+	/* El paso: número, nombre grande y la fila de pasos con su avance. */
 	.dp-copy {
 		position: absolute;
-		left: clamp(var(--space-300), 6vw, 104px);
-		bottom: clamp(var(--space-500), 8vh, 76px);
-		max-width: 440px;
+		left: var(--margen);
+		right: var(--margen);
+		bottom: calc(100px + env(safe-area-inset-bottom));
 		display: grid;
-		gap: var(--space-75);
-		will-change: opacity;
+		gap: var(--space-100);
+		max-width: 720px;
 	}
-	.dp-copy__todo { margin-top: var(--space-50); }
-
-	.dp-chips {
+	.dp-copy__n {
+		font-family: var(--font-titulo);
+		font-weight: 600;
+		font-size: 1.25rem;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: var(--celeste);
+	}
+	.dp-tabs {
+		display: grid;
+		grid-template-columns: repeat(6, 1fr);
+		gap: var(--space-100);
 		list-style: none;
-		margin: var(--space-100) 0 0;
+		margin: var(--space-75) 0 0;
 		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-75);
 	}
-	.dp-chips li { opacity: 0; transform: translateY(8px); }
-	/* `display:flex` le gana al atributo hidden del user agent. */
-	.dp-chips[hidden] { display: none; }
+	.dp-tabs button {
+		display: grid;
+		gap: 10px;
+		width: 100%;
+		padding: 8px 0;
+		border: 0;
+		background: none;
+		font: 600 0.9375rem/1 var(--font-titulo);
+		text-align: left;
+		color: var(--ink-dim);
+		cursor: pointer;
+		transition: color var(--dur-fast) var(--curve);
+	}
+	.dp-tabs button:hover, .dp-tabs [aria-current] { color: var(--ink); }
+	.dp-tabs__barra { display: block; height: 2px; background: #ffffff2b; overflow: hidden; }
+	.dp-tabs__barra i { display: block; height: 100%; background: var(--celeste); transform: scaleX(0); transform-origin: 0 0; }
 
-	/* Celular: el cohete va vertical y los nombres al costado; el texto del
-	   paso baja a una banda negra para no taparlo. */
 	@media (max-width: 860px) {
-		.dp-copy {
-			left: var(--space-300);
-			right: var(--space-300);
-			bottom: var(--space-300);
-			max-width: none;
+		.dp-copy { bottom: calc(88px + env(safe-area-inset-bottom)); isolation: isolate; }
+		/* La pieza en primer plano se apaga antes de llegar al título. */
+		.dp-copy::before {
+			content: '';
+			position: absolute;
+			z-index: -1;
+			inset: -84px calc(var(--margen) * -1) -120px;
+			background: linear-gradient(180deg, transparent, #000 84px);
 		}
-		.dp-label { font-size: 0.6875rem; }
+		.dp-label { font-size: 0.75rem; }
+		.dp-tabs { gap: 6px; }
+	}
+	@media (max-width: 560px) {
+		.dp-tabs__txt { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 	}
 
 	/* Versión estática ------------------------------------------------------ */
 	.dp-static { display: none; padding: var(--space-700) var(--space-300) var(--space-900); }
-	.dp-static__head { max-width: 680px; margin: 0 auto var(--space-500); display: grid; gap: var(--space-100); }
+	.dp-static__head { margin: 0 0 var(--space-500); display: grid; gap: var(--space-100); }
 	.dp-static__box {
 		position: relative;
 		width: 100%;
@@ -544,24 +540,15 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	.dp-static__part { position: absolute; height: auto; }
 	.dp-static__name {
 		position: absolute;
-		font-family: var(--font-display);
+		font-family: var(--font-titulo);
 		font-weight: 600;
-		font-size: clamp(0.5rem, 1.05vw, 0.8125rem);
+		font-size: clamp(0.625rem, 1.2vw, 1rem);
 		line-height: 1.15;
 		color: var(--ink);
 		white-space: nowrap;
 		transform: translate(-50%, 0);
 	}
 	.dp-static__name[data-side='above'] { transform: translate(-50%, -100%); }
-
-	.dp-static__steps {
-		max-width: 680px;
-		margin: var(--space-500) auto 0;
-		padding-left: var(--space-300);
-		display: grid;
-		gap: var(--space-75);
-		color: var(--ink-soft);
-	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.anim { display: none; }
@@ -576,11 +563,13 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	import { createFollower, createClock, smoothBand, TAU } from '../scripts/motion';
 	import { createEngine } from '../scripts/engine';
 	import { createDespiece } from '../scripts/despiece';
+	import { esVertical as esCel } from '../scripts/framing';
 
 	const root = document.querySelector('[data-anim]');
 	if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
 		const CFG = JSON.parse(document.querySelector('[data-anim-cfg]').textContent);
 		const sticky = root.querySelector('[data-sticky]');
+		const avance = root.querySelector('[data-avance]');
 		const capaVuelo = root.querySelector('[data-stage]');
 		const capaDp = root.querySelector('[data-dp-stage]');
 
@@ -598,8 +587,13 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		const TOTAL = FIN_DESPIECE + SALIDA;
 		root.style.height = `${TOTAL * 100 + 100}svh`;
 
-		const esCel = () => matchMedia('(hover: none) and (pointer: coarse)').matches
-			|| matchMedia('(max-width: 860px)').matches;
+		// Cada nombre de la fila lleva a su paso.
+		root.querySelectorAll('[data-dp-tab]').forEach((b, i) => b.addEventListener('click', () => {
+			const ultimo = i === despiece.steps.length - 1;
+			const y = FIN_FUNDIDO + despiece.stepStart[i] + despiece.steps[i].scroll * (ultimo ? 0.98 : 0.6);
+			scrollTo({ top: root.offsetTop + y * sticky.clientHeight, behavior: 'smooth' });
+		}));
+
 		const follower = createFollower(esCel() ? TAU.mobile : TAU.desktop);
 		const clock = createClock();
 
@@ -624,6 +618,9 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			// salida: se funde a negro antes de que el sticky empiece a irse
 			sticky.style.opacity = String(1 - smoothBand(p, FIN_DESPIECE, TOTAL));
 
+			avance.style.transform = `scaleX(${(p / TOTAL).toFixed(4)})`;
+			// La barra de abajo aparece con el despiece; antes no tapa nada.
+			document.documentElement.dataset.fase = p > FIN_HOLD ? 'resto' : 'vuelo';
 			root.dataset.p = p.toFixed(4);
 		}
 

@@ -1,196 +1,136 @@
 ---
 /**
- * Menú. pautas.md remite a "el menú de pautas.md", que no vino en el archivo:
- * mientras tanto apunta a las secciones que sí existen en la página.
+ * Marca, atajo y barra de abajo.
+ *
+ * La marca va fija arriba a la izquierda en toda la página. Durante el vuelo,
+ * arriba a la derecha hay un solo botón que salta al despiece. Cuando el vuelo
+ * termina, ese botón se va y aparece la barra de abajo con las secciones.
  */
 const links = [
-	{ href: '#logros', label: 'Objetivos alcanzados' },
-	{ href: '#metas', label: 'Nuestras metas' },
-	{ href: '#objetivos-2027', label: 'Objetivos 2027' },
-	{ href: '#despiece', label: 'Despiece' },
-	{ href: '#quienes', label: 'Quiénes somos' },
-	{ href: '#contacto', label: 'Contacto' },
+	{ href: '#top', label: 'Inicio', d: 'M12 3c3 2.6 4.4 6 4.4 9.6V17H7.6v-4.4C7.6 9 9 5.6 12 3ZM7.6 13 4.8 16v3.4L7.6 17M16.4 13l2.8 3v3.4L16.4 17M12 19v2.4' },
+	{ href: '#despiece', label: 'Despiece', d: 'M12 3.5 20 8l-8 4.5L4 8l8-4.5ZM4 12l8 4.5 8-4.5M4 16l8 4.5 8-4.5' },
+	{ href: '#quienes', label: 'Equipo', d: 'M9 11a3.4 3.4 0 1 0 0-6.8A3.4 3.4 0 0 0 9 11ZM2.8 19.6c.5-3.4 3-5.4 6.2-5.4s5.7 2 6.2 5.4M15.6 4.6a3.4 3.4 0 0 1 0 6M17.6 14.6c2 .7 3.2 2.4 3.6 5' },
+	{ href: '#contacto', label: 'Contacto', d: 'M3.5 6h17v12.4h-17V6Zm.4.6 8.1 6.6 8.1-6.6' },
 ];
 ---
 
-<header class="nav" data-nav>
-	<a class="nav__brand" href="#top">
-		<span class="nav__mark" aria-hidden="true"></span>
-		CORX
+<header class="cabecera" data-nav>
+	<h1 class="marca">
+		<a href="#top"><span class="marca__nombre">CORX</span><span class="marca__sub">UTN FRC</span></a>
+	</h1>
+	<a class="atajo" href="#despiece">Ver el despiece
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6" /></svg>
 	</a>
-
-	<button class="nav__toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="nav-menu">
-		<span class="visually-hidden">Abrir el menú</span>
-		<span class="nav__bars" aria-hidden="true"><i></i><i></i></span>
-	</button>
-
-	<nav id="nav-menu" class="nav__menu" data-nav-menu aria-label="Secciones">
-		<ul>
-			{links.map((l) => (
-				<li><a href={l.href} data-nav-link>{l.label}</a></li>
-			))}
-		</ul>
+	<nav class="barra" aria-label="Secciones">
+		{links.map((l) => (
+			<a href={l.href} data-nav-link>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d={l.d} /></svg>
+				{l.label}
+			</a>
+		))}
 	</nav>
 </header>
 
 <style>
-	.nav {
+	.marca, .atajo, .barra { position: fixed; z-index: 95; }
+	svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+	/* Al salir del recorrido, los títulos pasan por debajo de la marca. */
+	.cabecera::before {
+		content: '';
 		position: fixed;
-		top: var(--space-200);
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 90;
+		z-index: 94;
+		inset: 0 0 auto;
+		height: 108px;
+		background: linear-gradient(180deg, #000 70%, transparent);
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--curve);
+	}
+	.cabecera[data-fondo='1']::before { opacity: 1; }
+
+	.marca { top: clamp(18px, 2.4vw, 32px); left: var(--margen); margin: 0; }
+	.marca a { display: grid; gap: 5px; text-decoration: none; color: var(--ink); }
+	/* Se lee sobre el cielo claro sin ponerle una caja atrás. */
+	.marca a, .atajo { text-shadow: 0 0 18px rgb(0 0 0 / 0.55); }
+	.marca__nombre { font: 700 clamp(1.625rem, 2.6vw, 2.375rem)/1 var(--font-display); letter-spacing: 0.04em; }
+	.marca__sub { font: 600 clamp(0.9375rem, 1.2vw, 1.125rem)/1 var(--font-titulo); letter-spacing: 0.04em; }
+
+	.atajo {
+		top: clamp(18px, 2.4vw, 32px);
+		right: var(--margen);
 		display: flex;
 		align-items: center;
-		gap: var(--space-300);
-		width: max-content;
-		max-width: calc(100vw - var(--space-400));
-		padding: var(--space-75) var(--space-100) var(--space-75) var(--space-200);
-		background: rgba(14, 14, 14, 0.56);
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		backdrop-filter: blur(16px);
-		-webkit-backdrop-filter: blur(16px);
-	}
-
-	.nav__brand {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-75);
-		font-family: var(--font-display);
-		font-weight: 700;
-		letter-spacing: 0.1em;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 18px;
+		font: 600 1.0625rem/1 var(--font-titulo);
+		color: var(--ink);
 		text-decoration: none;
-		font-size: 0.9375rem;
-	}
-	.nav__mark {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--celeste);
-	}
-
-	.nav__menu ul {
-		display: flex;
-		align-items: center;
-		gap: var(--space-50);
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.nav__menu a {
-		display: block;
-		padding: 6px var(--space-100);
+		background: rgb(0 0 0 / 0.45);
+		border: 1px solid rgb(255 255 255 / 0.28);
 		border-radius: 999px;
-		font-size: 0.8125rem;
-		line-height: 1.25rem;
+		transition: opacity var(--dur-fast) var(--curve), visibility var(--dur-fast), background var(--dur-fast) var(--curve);
+	}
+	.atajo:hover { background: #000; }
+	.atajo svg { width: 16px; height: 16px; stroke-width: 2; }
+
+	.barra {
+		left: 50%;
+		bottom: calc(16px + env(safe-area-inset-bottom));
+		display: flex;
+		gap: 4px;
+		padding: 5px;
+		background: rgb(22 22 22 / 0.94);
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		transform: translateX(-50%);
+		transition: opacity var(--dur) var(--curve), transform var(--dur) var(--curve), visibility var(--dur);
+	}
+	.barra a {
+		display: grid;
+		justify-items: center;
+		gap: 5px;
+		min-width: 80px;
+		padding: 9px 8px 8px;
+		border-radius: 11px;
+		font: 600 0.9375rem/1 var(--font-titulo);
 		color: var(--ink-soft);
 		text-decoration: none;
-		white-space: nowrap;
-		transition: color var(--dur-fast) var(--curve), background var(--dur-fast) var(--curve);
+		transition: background var(--dur-fast) var(--curve), color var(--dur-fast) var(--curve);
 	}
-	.nav__menu a:hover { color: var(--ink); background: #ffffff14; }
-	.nav__menu a:active { transform: translateY(1px); }
-	.nav__menu a[aria-current='true'] { color: var(--ink); background: #ffffff1a; }
+	.barra a:hover { color: var(--ink); }
+	.barra a[aria-current] { background: var(--celeste); color: #000; }
 
-	.nav__toggle {
-		display: none;
-		width: 38px;
-		height: 38px;
-		padding: 0;
-		background: transparent;
-		border: 0;
-		border-radius: 999px;
-		cursor: pointer;
-		color: inherit;
-	}
-	.nav__bars { display: grid; gap: 5px; justify-items: center; }
-	.nav__bars i {
-		display: block;
-		width: 17px;
-		height: 1.5px;
-		background: currentColor;
-		transition: transform var(--dur) var(--curve), opacity var(--dur) var(--curve);
-	}
-	[aria-expanded='true'] .nav__bars i:nth-child(1) { transform: translateY(3.25px) rotate(45deg); }
-	[aria-expanded='true'] .nav__bars i:nth-child(2) { transform: translateY(-3.25px) rotate(-45deg); }
+	:global([data-fase='vuelo']) .barra { opacity: 0; visibility: hidden; transform: translate(-50%, 24px); }
+	:global(html:not([data-fase='vuelo'])) .atajo { opacity: 0; visibility: hidden; }
 
-	@media (max-width: 860px) {
-		.nav {
-			left: var(--space-200);
-			right: var(--space-200);
-			transform: none;
-			width: auto;
-			max-width: none;
-			justify-content: space-between;
-		}
-		.nav__toggle { display: grid; place-items: center; }
-
-		.nav__menu {
-			position: fixed;
-			inset: 0;
-			background: rgba(0, 0, 0, 0.94);
-			backdrop-filter: blur(22px);
-			-webkit-backdrop-filter: blur(22px);
-			padding: calc(var(--space-900) + var(--space-200)) var(--space-400) var(--space-600);
-			opacity: 0;
-			visibility: hidden;
-			transition: opacity var(--dur) var(--curve), visibility var(--dur) var(--curve);
-		}
-		.nav[data-open='1'] .nav__menu { opacity: 1; visibility: visible; }
-
-		.nav__menu ul { flex-direction: column; align-items: stretch; gap: var(--space-100); }
-		.nav__menu a {
-			font-size: 1.25rem;
-			padding: var(--space-100) 0;
-			opacity: 0;
-			transform: translateY(24px);
-			transition: opacity var(--dur) var(--curve), transform var(--dur) var(--curve);
-		}
-		.nav[data-open='1'] .nav__menu a { opacity: 1; transform: none; }
-		.nav[data-open='1'] li:nth-child(1) a { transition-delay: 60ms; }
-		.nav[data-open='1'] li:nth-child(2) a { transition-delay: 120ms; }
-		.nav[data-open='1'] li:nth-child(3) a { transition-delay: 180ms; }
-		.nav[data-open='1'] li:nth-child(4) a { transition-delay: 240ms; }
-		.nav[data-open='1'] li:nth-child(5) a { transition-delay: 300ms; }
-		.nav[data-open='1'] li:nth-child(6) a { transition-delay: 360ms; }
-	}
+	@media (max-width: 420px) { .barra a { min-width: 74px; } }
 </style>
 
 <script type="module">
-	const nav = document.querySelector('[data-nav]');
-	if (nav) {
-		const toggle = nav.querySelector('[data-nav-toggle]');
-		const menu = nav.querySelector('[data-nav-menu]');
-		const links = [...nav.querySelectorAll('[data-nav-link]')];
-
-		const setOpen = (open) => {
-			nav.dataset.open = open ? '1' : '0';
-			toggle.setAttribute('aria-expanded', String(open));
-			toggle.querySelector('.visually-hidden').textContent = open ? 'Cerrar el menú' : 'Abrir el menú';
-		};
-		setOpen(false);
-		toggle.addEventListener('click', () => setOpen(nav.dataset.open !== '1'));
-		menu.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
-		addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
-
-		// Marca la sección actual sin escuchar scroll en crudo.
-		const targets = links
-			.map((a) => ({ a, el: document.querySelector(a.getAttribute('href')) }))
-			.filter((t) => t.el);
-		if (targets.length) {
-			const io = new IntersectionObserver(
-				(entries) => {
-					for (const e of entries) {
-						if (!e.isIntersecting) continue;
-						for (const t of targets) t.a.removeAttribute('aria-current');
-						const hit = targets.find((t) => t.el === e.target);
-						if (hit) hit.a.setAttribute('aria-current', 'true');
-					}
-				},
-				{ rootMargin: '-45% 0px -45% 0px' },
-			);
-			for (const t of targets) io.observe(t.el);
+	// Marca la sección actual: la última cuyo comienzo ya pasó la mitad de la pantalla.
+	// Sin animaciones, el despiece es otra sección, quieta.
+	if (matchMedia('(prefers-reduced-motion: reduce)').matches)
+		document.querySelector('[data-nav-link][href="#despiece"]')?.setAttribute('href', '#despiece-fijo');
+	const links = [...document.querySelectorAll('[data-nav-link]')]
+		.map((a) => ({ a, el: document.querySelector(a.getAttribute('href')) }))
+		.filter((t) => t.el);
+	const cabecera = document.querySelector('[data-nav]');
+	const quienes = document.querySelector('#quienes');
+	let pedido = 0;
+	const marcar = () => {
+		pedido = 0;
+		cabecera.dataset.fondo = quienes.getBoundingClientRect().top < 60 ? '1' : '0';
+		let actual = links[0];
+		for (const t of links) if (t.el.getBoundingClientRect().top <= innerHeight / 2) actual = t;
+		for (const t of links) {
+			if (t === actual) t.a.setAttribute('aria-current', 'true');
+			else t.a.removeAttribute('aria-current');
 		}
-	}
+	};
+	const pedir = () => { pedido ||= requestAnimationFrame(marcar); };
+	addEventListener('scroll', pedir, { passive: true });
+	addEventListener('resize', pedir, { passive: true });
+	marcar();
 </script>

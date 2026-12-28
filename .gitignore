@@ -41,3 +41,6 @@ demo-corx.html
 # Notas internas de trabajo; el repo es público.
 PROMPT.md
 ESTADO.md
+# Banco de pruebas: el cuadro suelto del video y las vistas previas de la
+# máscara. Se regenera con tools/, no hace falta versionarlo.
+pruebas/

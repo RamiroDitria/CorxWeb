@@ -2,11 +2,10 @@
 import Layout from '../layouts/Layout.astro';
 import SiteNav from '../components/SiteNav.astro';
 import RocketAnimation from '../components/RocketAnimation.astro';
+import { EQUIPO } from '../data/equipo';
 
 const EMAIL = 'corxcohetes@gmail.com';
 
-/* Cuántas tarjetas mostrar. Los nombres y roles no estaban en pautas.md. */
-const integrantes = Array.from({ length: 6 }, (_, i) => i);
 ---
 
 <Layout>
@@ -17,41 +16,31 @@ const integrantes = Array.from({ length: 6 }, (_, i) => i);
 		<RocketAnimation />
 
 		<section class="sec" id="quienes">
-			<div class="sec__inner">
-				<p class="t-eyebrow reveal">Quiénes somos</p>
-				<h2 class="t-h1 reveal">
-					Un equipo interdisciplinario de estudiantes de ingeniería de la UTN FRC
-				</h2>
-				<p class="t-body reveal">
-					Somos estudiantes de la Universidad Tecnológica Nacional, Facultad Regional Córdoba,
-					Argentina. Diseñamos, construimos y lanzamos el CORX.
-				</p>
-			</div>
+			<h2 class="t-mega reveal"><span>Estudiantes</span><span>que lanzan</span><span>cohetes</span></h2>
+			<p class="sec__txt reveal">
+				Somos un equipo interdisciplinario de estudiantes de ingeniería de la Universidad
+				Tecnológica Nacional, Facultad Regional Córdoba. Diseñamos, construimos y lanzamos el CORX.
+			</p>
 
-			<ul class="equipo">
-				{integrantes.map((n) => (
-					<li class="tarjeta reveal">
-						<span class="tarjeta__foto" aria-hidden="true"></span>
-						<span class="tarjeta__nombre"><span class="pendiente">A completar</span></span>
-						<span class="tarjeta__rol t-caption">Nombre y rol</span>
-					</li>
-				))}
-			</ul>
+			{EQUIPO.length > 0 && (
+				<ul class="equipo">
+					{EQUIPO.map((n) => (
+						<li class="reveal">
+							{n.foto && <img src={n.foto} alt="" loading="lazy" />}
+							<strong>{n.nombre}</strong>
+							<span>{n.rol}</span>
+						</li>
+					))}
+				</ul>
+			)}
 		</section>
 
 		<section class="sec sec--contacto" id="contacto">
-			<div class="sec__inner">
-				<p class="t-eyebrow reveal">Contacto</p>
-				<h2 class="t-h1 reveal">Escribinos</h2>
-				<p class="t-body reveal">
-					Si querés conocer el proyecto de cerca, contanos quién sos y en qué estás pensando.
-				</p>
-				<p class="reveal contacto__fila">
-					<a class="mail" href={`mailto:${EMAIL}`}>{EMAIL}</a>
-					<button class="copiar" type="button" data-copiar={EMAIL}>
-						<span data-copiar-txt>Copiar mail</span>
-					</button>
-				</p>
+			<h2 class="t-mega reveal">Escribinos</h2>
+			<div class="contacto reveal">
+				<p class="sec__txt">Si querés conocer el proyecto de cerca, contanos quién sos y en qué estás pensando.</p>
+				<a class="mail" href={`mailto:${EMAIL}`}>{EMAIL}</a>
+				<button class="copiar" type="button" data-copiar={EMAIL}><span data-copiar-txt>Copiar mail</span></button>
 			</div>
 		</section>
 	</main>
@@ -68,95 +57,76 @@ const integrantes = Array.from({ length: 6 }, (_, i) => i);
 
 <style>
 	.sec {
-		padding: clamp(var(--space-800), 14vh, 160px) var(--space-300);
-		border-top: 1px solid var(--border);
-	}
-	.sec__inner {
-		max-width: 680px;
-		margin: 0 auto;
+		position: relative;
 		display: grid;
-		gap: var(--space-200);
+		gap: var(--space-500);
+		padding: clamp(96px, 18vh, 200px) var(--margen);
 	}
-	.sec__hint { display: block; margin-top: var(--space-75); }
+	/* Los colores de la bandera del fuselaje. */
+	.sec::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		height: 12px;
+		background: linear-gradient(180deg, var(--celeste) 33.3%, #fff 33.3% 66.6%, var(--celeste) 66.6%);
+	}
+	.sec--contacto::before { display: none; }
+	.sec--contacto { background: #131313; }
+	.sec__txt { max-width: 44ch; font-size: clamp(1.125rem, 1.6vw, 1.5rem); line-height: 1.45; color: var(--ink-soft); }
+	@media (min-width: 861px) {
+		.sec { grid-template-columns: 58fr 42fr; align-items: end; column-gap: 0; }
+		.equipo { grid-column: 1 / -1; }
+	}
 
-	.sec--contacto { background: var(--surface-1); }
-
-	/* Integrantes --------------------------------------------------------- */
 	.equipo {
 		list-style: none;
-		margin: var(--space-600) auto 0;
+		margin: var(--space-500) 0 0;
 		padding: 0;
-		max-width: 920px;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
-		gap: var(--space-200);
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		gap: var(--space-400) var(--space-200);
 	}
-	.tarjeta {
-		display: grid;
-		gap: var(--space-75);
-		padding: var(--space-200);
-		background: var(--surface-1);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-lg);
-	}
-	.tarjeta__foto {
-		display: block;
-		aspect-ratio: 1;
-		width: 46px;
-		border-radius: 50%;
-		background: var(--surface-2);
-		border: 1px solid var(--border);
-	}
-	.tarjeta__nombre { display: block; margin-top: var(--space-50); }
-	.tarjeta__rol { display: block; }
+	.equipo li { display: grid; gap: var(--space-50); }
+	.equipo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; margin-bottom: var(--space-75); }
+	.equipo strong { font: 700 1.75rem/1 var(--font-titulo); text-transform: uppercase; }
+	.equipo span { color: var(--ink-soft); }
 
-	/* Copiar mail ---------------------------------------------------------- */
-	.contacto__fila {
-		display: flex;
-		align-items: center;
-		gap: var(--space-300);
-		flex-wrap: wrap;
-	}
+	.contacto { display: grid; gap: var(--space-300); justify-items: start; }
 	.copiar {
-		font-family: var(--font-display);
-		font-weight: 600;
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-		color: var(--ink);
-		background: transparent;
-		border: 1px solid var(--border);
+		font: 600 1.125rem/1 var(--font-titulo);
+		color: #000;
+		background: var(--celeste);
+		border: 1px solid var(--celeste);
 		border-radius: 999px;
-		padding: 8px 14px;
+		padding: 14px 22px;
 		cursor: pointer;
 		transition:
 			background var(--dur-fast) var(--curve),
 			border-color var(--dur-fast) var(--curve),
 			color var(--dur-fast) var(--curve);
 	}
-	.copiar:hover { background: #ffffff14; border-color: #ffffff38; }
+	.copiar:hover { background: #fff; border-color: #fff; }
 	.copiar:active { transform: translateY(1px); }
-	.copiar[data-ok='1'] { color: var(--celeste); border-color: var(--celeste); }
+	.copiar[data-ok='1'] { background: #fff; border-color: #fff; }
 
 	.mail {
-		font-family: var(--font-display);
+		font-family: var(--font-titulo);
 		font-weight: 600;
-		font-size: clamp(1.125rem, 3.4vw, 1.75rem);
+		font-size: clamp(1.75rem, 3.4vw, 3.25rem);
+		line-height: 1.1;
 		color: var(--ink);
 		text-decoration: none;
-		border-bottom: 1px solid var(--celeste);
-		padding-bottom: 2px;
+		border-bottom: 2px solid var(--celeste);
 		transition: color var(--dur-fast) var(--curve);
 	}
 	.mail:hover { color: var(--celeste); }
 	.mail:active { transform: translateY(1px); }
 
 	.pie {
-		padding: var(--space-600) var(--space-300);
-		border-top: 1px solid var(--border);
+		padding: var(--space-400) var(--margen) calc(110px + env(safe-area-inset-bottom));
+		background: #131313;
 	}
 	.pie__inner {
-		max-width: 680px;
-		margin: 0 auto;
 		display: grid;
 		gap: var(--space-50);
 	}

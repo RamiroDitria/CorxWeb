@@ -70,23 +70,22 @@ export const EXTRA_LABELS = [
 export interface Step {
 	n: number;
 	title: string;
-	/** Texto de apoyo. Los puntos 4.2 a 4.4 de pautas.md no llegaron. */
-	body: string | null;
+	/** Nombre corto para la fila de pasos. */
+	tab: string;
 	/** Cuánto scroll ocupa el paso, en alturas de viewport. */
 	scroll: number;
 	/** Acercamiento de cámara durante el paso (1 = encuadre completo). */
 	zoom?: number;
 }
 
-/* Los títulos son los seis pasos que enumera pautas.md. El texto de apoyo de
-   cada paso venía de los puntos 4.2 a 4.4, que no están en el archivo. */
+/* Los seis pasos del despiece, con títulos cortos: se leen de un vistazo. */
 export const STEPS: Step[] = [
-	{ n: 1, title: 'Se separa la ojiva',                         body: null, scroll: 0.6 },
-	{ n: 2, title: 'Se corre el tubo CORX y aparece la plaqueta', body: null, scroll: 1.0, zoom: 2.6 },
-	{ n: 3, title: 'Sale el paracaídas',                          body: null, scroll: 0.6 },
-	{ n: 4, title: 'Se separan el tubo con la bandera y el intermedio', body: null, scroll: 0.6 },
-	{ n: 5, title: 'El motor sale por atrás de las aletas',       body: null, scroll: 0.6 },
-	{ n: 6, title: 'Las ocho piezas del CORX',                    body: null, scroll: 1.0 },
+	{ n: 1, title: 'La ojiva',      tab: 'Ojiva',      scroll: 0.7 },
+	{ n: 2, title: 'La plaqueta',   tab: 'Plaqueta',   scroll: 1.0, zoom: 2.6 },
+	{ n: 3, title: 'El paracaídas', tab: 'Paracaídas', scroll: 0.7 },
+	{ n: 4, title: 'Los tubos',     tab: 'Tubos',      scroll: 0.7 },
+	{ n: 5, title: 'El motor',      tab: 'Motor',      scroll: 0.7 },
+	{ n: 6, title: 'Las ocho piezas', tab: 'Completo', scroll: 1.0 },
 ];
 
 /** Costura con la parada 2 y cuánto queda quieto el cuadro final. */
@@ -96,32 +95,109 @@ export const DESPIECE_TIMING = { splice: 0.3, hold: 0.4 } as const;
    cada parada todavía no llegaron. */
 export interface Parada {
 	id: string;
-	label: string;
-	title: string;
+	/** El título, ya partido en renglones: el corte es parte del diseño. */
+	lineas: string[];
+	/** Bajada. Con `null`, en desarrollo aparece un aviso y en el build nada. */
 	body: string | null;
 	still: string;
 	stillMobile: string;
 	/** Dónde va el texto para no tapar el cohete. */
-	textPos: 'side' | 'below';
+	textPos: 'izq' | 'der';
+	/** Sólo para `der`: a qué parte del cuadro hay que correr la capa.
+	 *  Son los extremos del cohete en coordenadas de escena, medidos sobre los
+	 *  cuadros 159 a 173 del video. */
+	corre?: { x0: number; x1: number };
 }
 
 export const PARADAS: Parada[] = [
 	{
-		id: 'logros', label: 'Logros', title: 'Objetivos alcanzados', body: null,
+		id: 'logros', lineas: ['Objetivos', 'alcanzados'], body: null,
 		still: '/rocket/still/parada-0.webp', stillMobile: '/rocket/still/parada-0-m.webp',
-		textPos: 'side',
+		textPos: 'izq',
 	},
 	{
-		id: 'metas', label: 'Metas', title: 'Nuestras metas', body: null,
+		id: 'metas', lineas: ['Nuestras', 'metas'], body: null,
 		still: '/rocket/still/parada-1.webp', stillMobile: '/rocket/still/parada-1-m.webp',
-		textPos: 'side',
+		textPos: 'izq',
 	},
 	{
-		id: 'objetivos-2027', label: '2027', title: 'Objetivos 2027', body: null,
+		// El cohete a unos 45°, ya sobre negro. En el cuadro 166 el eje está a
+		// 44,1° de la vertical y el fondo es negro puro: el 100 % de los píxeles
+		// del borde del cuadro está en 0, así que correr la capa no descubre nada.
+		id: 'cohete', lineas: ['Este es', 'nuestro', 'cohete'],
+		body: 'Lo diseñamos y construimos estudiantes de la UTN Facultad Regional Córdoba.',
+		still: '/rocket/still/parada-cohete.webp', stillMobile: '/rocket/still/parada-cohete-m.webp',
+		textPos: 'der',
+		corre: { x0: 351, x1: 908 },
+	},
+	{
+		id: 'objetivos-2027', lineas: ['Objetivos', '2027'], body: null,
 		still: '/rocket/still/parada-2.webp', stillMobile: '/rocket/still/parada-2-m.webp',
-		textPos: 'below',
+		textPos: 'izq',
 	},
 ];
+
+/** Lo primero que se lee. */
+export const HERO = { lineas: ['Un cohete', 'hecho en', 'Córdoba'] } as const;
+
+/** El fundido entre la toma del cielo y la del fondo negro viene grabado en el
+ *  video y muestra dos cohetes de distinto largo a la vez (cuadros 117 a 140).
+ *  Se tapa con un corte a negro: la imagen queda en `a`, se apaga, salta a `b`
+ *  y se vuelve a prender. */
+export const CORTE = { a: 115, b: 142, desde: 112, negro: 120, hasta: 124, fin: 138 } as const;
+
+/** El cohete que gira sobre su eje. Entra detrás del corte a negro, gira solo
+ *  durante la parada inclinada y le devuelve el lugar al video cuando ya se
+ *  está acostando. Las posiciones son cola y punta (x, y, x, y) medidas sobre
+ *  el video cada tres cuadros, en `ancho`, y sobre la secuencia, en `vertical`. */
+export const GIRO = {
+	piel: '/rocket/parts/piel.webp',
+	/** Radianes por segundo cuando gira solo. */
+	velocidad: 0.6,
+	/** Desde acá deja de girar y busca la posición del video. */
+	frena: 169.5, derecho: 177.5,
+	/** Fundido con el video. */
+	sale: 178, fuera: 184,
+	desde: 142, paso: 3,
+	ancho: [
+		[615.6, 554.3, 672.4, 99.2],
+		[602.4, 562.6, 687.2, 96.8],
+		[586.1, 571.5, 704.5, 94.6],
+		[566.5, 579.2, 724.7, 93.8],
+		[544.0, 584.2, 747.5, 95.4],
+		[519.1, 585.7, 772.5, 100.0],
+		[492.6, 583.3, 798.9, 108.0],
+		[465.2, 576.7, 825.8, 119.5],
+		[438.0, 566.2, 852.4, 134.2],
+		[411.8, 552.2, 877.8, 152.0],
+		[387.6, 535.4, 901.0, 172.1],
+		[365.9, 516.5, 921.4, 194.0],
+		[347.5, 496.4, 938.5, 216.9],
+		[332.4, 475.9, 952.2, 240.0],
+		[320.6, 455.8, 962.8, 262.3],
+		[311.5, 436.9, 971.0, 282.9],
+		[304.2, 419.7, 978.1, 301.0],
+	],
+	vertical: [
+		[202.0, 554.1, 202.0, 96.0],
+		[202.0, 566.2, 202.0, 100.5],
+		[202.0, 574.2, 202.0, 102.6],
+		[202.0, 579.2, 202.0, 102.7],
+		[202.0, 582.6, 202.0, 101.1],
+		[202.0, 585.1, 202.0, 98.1],
+		[202.0, 587.6, 202.0, 94.0],
+		[202.0, 590.6, 202.0, 89.2],
+		[202.0, 594.6, 202.0, 83.9],
+		[202.0, 599.7, 202.0, 78.6],
+		[200.4, 606.4, 197.7, 72.7],
+		[193.3, 614.0, 191.2, 67.0],
+		[188.7, 621.0, 190.0, 65.0],
+		[186.9, 628.0, 188.5, 64.0],
+		[187.2, 635.0, 184.9, 63.0],
+		[185.4, 640.0, 184.4, 63.0],
+		[184.1, 644.0, 185.2, 62.0],
+	],
+};
 
 /** Tramos de video entre paradas. Comparten el frame de unión con la parada. */
 export const CONNECTORS = [
@@ -139,9 +215,16 @@ export const CONNECTORS = [
  *  los dos tramos y durante cada texto baja a cámara lenta en vez de frenar.
  *  `framesPorParada` es cuánto avanza el cohete mientras se lee un texto. */
 export const TIMING = {
-	intro: 0.9,
+	/** Apertura: el cohete solo sobre negro; al bajar aparece el paisaje. */
+	intro: 1.2,
 	parada: 1.0,
-	conn: 2.5,
+	/* Un largo por cada corrida entre paradas. No son parejos: están resueltos
+	   para que cada parada caiga en el cuadro que se quiere, con la velocidad
+	   que reparte `buildAdvanceCurve`. Con estos tres largos las paradas caen
+	   en los cuadros 0–12, 98–111, 159–172 y 197–209, o sea que las tres que ya
+	   existían quedan en el mismo cuadro que antes y la nueva queda centrada en
+	   el 166, el de los 44°. Si se tocan, hay que volver a resolverlos. */
+	conns: [2.68, 1.54, 0.78],
 	crossfade: 0.06,
 	framesPorParada: 13,
 } as const;

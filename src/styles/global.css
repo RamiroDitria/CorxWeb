@@ -2,7 +2,8 @@
    CORX — tokens y base
    Dirección de arte definida en pautas.md:
    fondo #000, texto blanco, celeste de la bandera como apoyo, rojo del
-   paracaídas sólo como acento. Chakra Petch para títulos, Barlow para texto,
+   paracaídas sólo como acento. Barlow Condensed en mayúsculas para los títulos,
+   Barlow para el texto y Chakra Petch sólo para la marca CORX,
    servidas en local y recortadas a latín. Curva cubic-bezier(0.32, 0.72, 0, 1).
    --------------------------------------------------------------------------- */
 
@@ -23,6 +24,20 @@
 @font-face {
 	font-family: 'Chakra Petch';
 	src: url('/fonts/chakra-petch-700.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	src: url('/fonts/barlow-condensed-600.woff2') format('woff2');
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	src: url('/fonts/barlow-condensed-700.woff2') format('woff2');
 	font-weight: 700;
 	font-style: normal;
 	font-display: swap;
@@ -65,6 +80,7 @@
 
 	/* Tipografía */
 	--font-display: 'Chakra Petch', system-ui, sans-serif;
+	--font-titulo: 'Barlow Condensed', 'Arial Narrow', sans-serif; /* títulos gigantes */
 	--font-body: 'Barlow', system-ui, sans-serif;
 
 	/* Movimiento */
@@ -85,6 +101,7 @@
 	--space-700: 64px;
 	--space-800: 80px;
 	--space-900: 96px;
+	--margen: clamp(20px, 3.2vw, 56px);
 
 	--radius: 10px;
 	--radius-lg: 14px;
@@ -128,6 +145,22 @@ a { color: inherit; }
 
 /* Escala tipográfica ------------------------------------------------------ */
 
+/* Título gigante, un renglón por <span>. */
+.t-mega {
+	margin: 0;
+	font-family: var(--font-titulo);
+	font-weight: 700;
+	font-size: clamp(3.25rem, min(8.6vw, 16vh), 10rem);
+	line-height: 0.88;
+	letter-spacing: -0.005em;
+	text-transform: uppercase;
+	color: var(--ink);
+}
+.t-mega span { display: block; }
+.t-mega--dp { font-size: clamp(2.75rem, min(7vw, 10vh), 6.5rem); }
+@media (max-width: 860px) { .t-mega { font-size: clamp(3rem, min(16vw, 9.5vh), 7rem); } .t-mega--dp { font-size: clamp(2.5rem, min(12vw, 7vh), 5rem); } }
+@media (max-width: 860px) { .t-mega--hero span { display: inline; } .t-mega.t-mega--hero { font-size: clamp(2.5rem, min(13vw, 8vh), 6rem); text-wrap: balance; } }
+
 .t-display { font-family: var(--font-display); font-weight: 700; font-size: clamp(3.5rem, 14vw, 9rem); line-height: 0.92; letter-spacing: 0.02em; }
 .t-h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(2rem, 5.2vw, 3.25rem); line-height: 1.06; }
 .t-h2 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.12; }
@@ -143,7 +176,7 @@ a { color: inherit; }
 }
 .t-body { font-size: 1rem; line-height: 1.6; color: var(--ink-soft); }
 .t-body-sm { font-size: 0.875rem; line-height: 1.55; color: var(--ink-soft); }
-.t-caption { font-size: 0.75rem; line-height: 1.1rem; color: var(--ink-dim); }
+.t-caption { font-size: 0.875rem; line-height: 1.4; color: var(--ink-dim); }
 
 /* Marcador de contenido que todavía no nos pasaron (pautas.md) ------------- */
 .pendiente {
@@ -201,6 +234,8 @@ a { color: inherit; }
 .reveal.is-in { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
+	.barra { opacity: 1 !important; visibility: visible !important; transform: translateX(-50%) !important; }
+	.atajo { display: none !important; }
 	.reveal { opacity: 1; transform: none; transition: none; }
 	*, *::before, *::after {
 		animation-duration: 0.001ms !important;

@@ -1,0 +1,174 @@
+/* ---------------------------------------------------------------------------
+   El cohete que gira sobre su eje.
+
+   No hay modelo 3D ni librería: el cohete es un tubo, una ojiva y tres aletas,
+   y eso se resuelve con cuentas para cada píxel dentro de un shader. La "piel"
+   (/rocket/parts/piel.webp) es el dibujo del tubo desenrollado: a lo ancho va
+   de la cola a la punta, a lo alto da toda la vuelta.
+
+   Trabaja en las coordenadas del cuadro del video, así que recibe dónde están
+   la cola y la punta en cada cuadro y calza encima del cohete filmado.
+   --------------------------------------------------------------------------- */
+
+type P2 = [number, number];
+export interface Pose { cola: P2; punta: P2 }
+
+const VERT = `#version 300 es
+in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
+
+const FRAG = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform vec2 uRes;      // tamaño del canvas en píxeles
+uniform vec2 uCuadro;   // tamaño del cuadro (1280x720 o 404x720)
+uniform vec2 uCola, uPunta;
+uniform float uGiro;    // radianes
+uniform vec3 uAletas;   // ángulo de cada aleta con el giro en cero
+uniform sampler2D uPiel;
+
+const float PI = 3.14159265;
+const float R = .0279;          // radio del tubo, con el largo total = 1
+const float RT = R * 3.05;      // hasta dónde llega la aleta
+const float OJ = .892;          // dónde empieza la ojiva
+const vec3 LUZ = normalize(vec3(.12, .74, .66));   // eje, arriba, hacia la cámara
+
+float radio(float s) {
+	if (s < OJ) return R;
+	float l = 1. - OJ, x = s - OJ, rho = (R * R + l * l) / (2. * R);
+	return max(0., sqrt(max(0., rho * rho - x * x)) + R - rho);
+}
+float luz(vec3 n) {
+	float d = max(0., dot(n, LUZ));
+	float relleno = .5 + .5 * n.z;
+	return .36 + .27 * relleno + .37 * d;
+}
+
+// Color de un punto de la pantalla; w = 0 si no hay cohete.
+vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
+	vec2 q = p - uCola;
+	float s = dot(q, eje) / L, y = dot(q, arr) / L;
+	if (s < -.008 || s > 1.004 || abs(y) > RT + .003) return vec4(0.);
+	float z = -9.; vec3 c = vec3(0.);
+
+	// tubo y ojiva
+	float r = radio(s);
+	if (s >= 0. && s <= 1. && abs(y) < r) {
+		z = sqrt(r * r - y * y);
+		float dr = (radio(s + .001) - r) / .001;
+		vec3 n = normalize(vec3(-dr, y / r, z / r));
+		float f = atan(y, z) - uGiro;
+		// los dibujos del video están apenas corridos hacia la punta
+		float t = s - .013 * smoothstep(0., .1, s) * smoothstep(1., .9, s);
+		vec2 uv = vec2(t, (PI - f) / (2. * PI));
+		float px = 1. / L;
+		vec3 piel = textureGrad(uPiel, uv, vec2(px, 0.), vec2(0., px / (2. * PI * max(z, r * .16)))).rgb;
+		c = piel * luz(n);
+		// brillo suave a lo largo del tubo
+		c += .05 * pow(max(0., dot(n, normalize(LUZ + vec3(0., 0., 1.)))), 26.);
+		// sombra donde nacen las aletas
+		if (s < .16) for (int k = 0; k < 3; k++) {
+			float d = abs(mod(atan(y, z) - uAletas[k] - uGiro + PI, 2. * PI) - PI);
+			c *= 1. - .30 * exp(-d * 5.) * smoothstep(.15, .11, s);
+		}
+		c *= mix(.72, 1., smoothstep(0., .006, s));
+	}
+
+	// aletas: placas finas que pasan por el eje
+	if (s >= -.005 && s < .145) {
+		float tope = s < .084 ? RT : R + (RT - R) * (.145 - s) / .061;
+		const float G = .0015;
+		for (int k = 0; k < 3; k++) {
+			float a = uAletas[k] + uGiro, sa = sin(a), ca = cos(a);
+			sa = abs(sa) < 1e-4 ? 1e-4 : sa; ca = abs(ca) < 1e-4 ? 1e-4 : ca;
+			float z1 = (y * ca - G) / sa, z2 = (y * ca + G) / sa;
+			float z3 = (R * .9 - y * sa) / ca, z4 = (tope - y * sa) / ca;
+			float cara = max(z1, z2), canto = max(z3, z4);
+			float hi = min(cara, canto), lo = max(min(z1, z2), min(z3, z4));
+			if (hi < lo || hi <= z) continue;
+			z = hi;
+			vec3 n = cara < canto ? vec3(0., ca, -sa) : vec3(.35, sa, ca);
+			if (n.z < 0.) n = -n;
+			float rho = y * sa + z * ca;
+			c = vec3(.985, .985, .975) * luz(normalize(n)) * mix(.80, 1., smoothstep(R, R * 1.7, rho));
+		}
+	}
+	return z > -8. ? vec4(c, 1.) : vec4(0.);
+}
+
+void main() {
+	vec2 esc = uCuadro / uRes;
+	vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+	vec2 v = uPunta - uCola; float L = length(v);
+	vec2 eje = v / L, arr = vec2(eje.y, -eje.x);
+	// afuera de la silueta no hay nada que calcular
+	vec2 q = p * esc - uCola;
+	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < -8. || dot(q, eje) > L + 8.) { color = vec4(0., 0., 0., 1.); return; }
+	vec4 t = vec4(0.);
+	for (int i = 0; i < 8; i++) {
+		vec2 o = vec2(float(i) + .5, mod(float(i) * 3. + 1.5, 8.)) / 8. - .5;
+		t += punto((p + o) * esc, L, eje, arr);
+	}
+	color = vec4(t.rgb / 8., 1.);   // fondo negro: tapa el cohete del video
+}`;
+
+export function createGiro(canvas: HTMLCanvasElement, src: string) {
+	const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+	if (!gl) return null;
+
+	const compilar = (tipo: number, codigo: string) => {
+		const s = gl.createShader(tipo)!;
+		gl.shaderSource(s, codigo);
+		gl.compileShader(s);
+		return s;
+	};
+	const prog = gl.createProgram()!;
+	gl.attachShader(prog, compilar(gl.VERTEX_SHADER, VERT));
+	gl.attachShader(prog, compilar(gl.FRAGMENT_SHADER, FRAG));
+	gl.linkProgram(prog);
+	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+		console.warn('El giro del cohete no arrancó; queda el video.', gl.getProgramInfoLog(prog));
+		return null;
+	}
+	gl.useProgram(prog);
+	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+	const a = gl.getAttribLocation(prog, 'a');
+	gl.enableVertexAttribArray(a);
+	gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+	const u = (n: string) => gl.getUniformLocation(prog, n);
+	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas') };
+
+	let listo = false, perdido = false;
+	const img = new Image();
+	img.onload = () => {
+		gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+		const af = gl.getExtension('EXT_texture_filter_anisotropic');
+		if (af) gl.texParameteri(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+		listo = true;
+	};
+	img.src = src;
+	// Si el navegador suelta la placa de video, vuelve a verse el video.
+	canvas.addEventListener('webglcontextlost', () => { perdido = true; });
+
+	return {
+		get listo() { return listo && !perdido; },
+		/** `escala`: píxeles reales por cada píxel del cuadro. */
+		dibujar(pose: Pose, giro: number, aletas: [number, number, number], cuadro: { w: number; h: number }, escala: number) {
+			const w = Math.round(cuadro.w * escala), h = Math.round(cuadro.h * escala);
+			if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+			gl.viewport(0, 0, w, h);
+			gl.uniform2f(U.res, w, h);
+			gl.uniform2f(U.cuadro, cuadro.w, cuadro.h);
+			gl.uniform2f(U.cola, ...pose.cola);
+			gl.uniform2f(U.punta, ...pose.punta);
+			gl.uniform1f(U.giro, giro);
+			gl.uniform3f(U.aletas, ...aletas);
+			gl.drawArrays(gl.TRIANGLES, 0, 3);
+		},
+	};
+}
