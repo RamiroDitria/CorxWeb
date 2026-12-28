@@ -6,8 +6,8 @@
    (/rocket/parts/piel.webp) es el dibujo del tubo desenrollado: a lo ancho va
    de la cola a la punta, a lo alto da toda la vuelta.
 
-   Trabaja en las coordenadas del cuadro del video, así que recibe dónde están
-   la cola y la punta en cada cuadro y calza encima del cohete filmado.
+   Recibe dónde están la cola y la punta en la pantalla y lo dibuja a la
+   resolución real del monitor: no hay video que se pixele.
    --------------------------------------------------------------------------- */
 
 type P2 = [number, number];
@@ -25,6 +25,9 @@ uniform vec2 uCola, uPunta;
 uniform float uGiro;    // radianes
 uniform vec3 uAletas;   // ángulo de cada aleta con el giro en cero
 uniform sampler2D uPiel;
+uniform float uPiso;    // altura del piso brillante, en px
+uniform float uCalor;   // luz del fuego sobre la cola
+uniform float uLibre;   // 1 girando · 0 calzado con la foto del despiece
 
 const float PI = 3.14159265;
 const float R = .0279;          // radio del tubo, con el largo total = 1
@@ -57,14 +60,16 @@ vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 		float dr = (radio(s + .001) - r) / .001;
 		vec3 n = normalize(vec3(-dr, y / r, z / r));
 		float f = atan(y, z) - uGiro;
-		// los dibujos del video están apenas corridos hacia la punta
-		float t = s - .013 * smoothstep(0., .1, s) * smoothstep(1., .9, s);
+		// calzado con el despiece, los dibujos van un pelo más hacia la cola
+		float t = s - .013 * uLibre * smoothstep(0., .1, s) * smoothstep(1., .9, s);
 		vec2 uv = vec2(t, (PI - f) / (2. * PI));
 		float px = 1. / L;
 		vec3 piel = textureGrad(uPiel, uv, vec2(px, 0.), vec2(0., px / (2. * PI * max(z, r * .16)))).rgb;
 		c = piel * luz(n);
 		// brillo suave a lo largo del tubo
 		c += .05 * pow(max(0., dot(n, normalize(LUZ + vec3(0., 0., 1.)))), 26.);
+		// luz de contorno: despega los parches oscuros del fondo negro
+		c += vec3(.30, .36, .46) * pow(1. - n.z, 2.5) * (.45 + 1.1 * (1. - dot(piel, vec3(.333))));
 		// sombra donde nacen las aletas
 		if (s < .16) for (int k = 0; k < 3; k++) {
 			float d = abs(mod(atan(y, z) - uAletas[k] - uGiro + PI, 2. * PI) - PI);
@@ -92,7 +97,12 @@ vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 			c = vec3(.985, .985, .975) * luz(normalize(n)) * mix(.80, 1., smoothstep(R, R * 1.7, rho));
 		}
 	}
-	return z > -8. ? vec4(c, 1.) : vec4(0.);
+	if (z < -8.) return vec4(0.);
+	c *= mix(vec3(.87, .88, .86), vec3(1.), uLibre);      // la misma luz que la foto
+	// el fuego le pega desde atrás a la cola y a las aletas
+	float k = uCalor * (.95 * exp(-max(s, 0.) * 9.) + .16 * exp(-max(s, 0.) * 2.6));
+	c = c * mix(vec3(1.), vec3(1.02, .70, .43), min(k, 1.)) + vec3(.10, .035, .0) * k;
+	return vec4(min(c, 1.), 1.);
 }
 
 void main() {
@@ -102,17 +112,23 @@ void main() {
 	vec2 eje = v / L, arr = vec2(eje.y, -eje.x);
 	// afuera de la silueta no hay nada que calcular
 	vec2 q = p * esc - uCola;
-	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < -8. || dot(q, eje) > L + 8.) { color = vec4(0., 0., 0., 1.); return; }
+	float baja = p.y * esc.y - uPiso;
+	bool espejo = baja > 0.;
+	if (espejo) q.y = uPiso - baja - uCola.y;
+	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < -8. || dot(q, eje) > L + 8.) { color = vec4(0.); return; }
 	vec4 t = vec4(0.);
 	for (int i = 0; i < 8; i++) {
 		vec2 o = vec2(float(i) + .5, mod(float(i) * 3. + 1.5, 8.)) / 8. - .5;
-		t += punto((p + o) * esc, L, eje, arr);
+		vec2 w = (p + o) * esc;
+		if (espejo) w = vec2(w.x + (o.x * 5.) * baja / L, 2. * uPiso - w.y + o.y * 7. * baja / L * 4.);
+		t += punto(w, L, eje, arr);
 	}
-	color = vec4(t.rgb / 8., 1.);   // fondo negro: tapa el cohete del video
+	color = t / 8.;                 // con transparencia: atrás van el fuego y el humo
+	if (espejo) color *= .30 * exp(-baja / L * 9.);
 }`;
 
-export function createGiro(canvas: HTMLCanvasElement, src: string) {
-	const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () => void = () => {}) {
+	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
 	if (!gl) return null;
 
 	const compilar = (tipo: number, codigo: string) => {
@@ -126,7 +142,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string) {
 	gl.attachShader(prog, compilar(gl.FRAGMENT_SHADER, FRAG));
 	gl.linkProgram(prog);
 	if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-		console.warn('El giro del cohete no arrancó; queda el video.', gl.getProgramInfoLog(prog));
+		console.warn('El giro del cohete no arrancó; quedan las imágenes.', gl.getProgramInfoLog(prog));
 		return null;
 	}
 	gl.useProgram(prog);
@@ -136,7 +152,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string) {
 	gl.enableVertexAttribArray(a);
 	gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 	const u = (n: string) => gl.getUniformLocation(prog, n);
-	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas') };
+	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas'), piso: u('uPiso'), calor: u('uCalor'), libre: u('uLibre') };
 
 	let listo = false, perdido = false;
 	const img = new Image();
@@ -150,15 +166,15 @@ export function createGiro(canvas: HTMLCanvasElement, src: string) {
 		const af = gl.getExtension('EXT_texture_filter_anisotropic');
 		if (af) gl.texParameteri(gl.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, 8);
 		listo = true;
+		alListo();
 	};
 	img.src = src;
-	// Si el navegador suelta la placa de video, vuelve a verse el video.
 	canvas.addEventListener('webglcontextlost', () => { perdido = true; });
 
 	return {
 		get listo() { return listo && !perdido; },
 		/** `escala`: píxeles reales por cada píxel del cuadro. */
-		dibujar(pose: Pose, giro: number, aletas: [number, number, number], cuadro: { w: number; h: number }, escala: number) {
+		dibujar(pose: Pose, giro: number, aletas: [number, number, number], cuadro: { w: number; h: number }, escala: number, piso = 1e5, calor = 0, libre = 1) {
 			const w = Math.round(cuadro.w * escala), h = Math.round(cuadro.h * escala);
 			if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 			gl.viewport(0, 0, w, h);
@@ -167,6 +183,9 @@ export function createGiro(canvas: HTMLCanvasElement, src: string) {
 			gl.uniform2f(U.cola, ...pose.cola);
 			gl.uniform2f(U.punta, ...pose.punta);
 			gl.uniform1f(U.giro, giro);
+			gl.uniform1f(U.piso, piso);
+			gl.uniform1f(U.calor, calor);
+			gl.uniform1f(U.libre, libre);
 			gl.uniform3f(U.aletas, ...aletas);
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
 		},

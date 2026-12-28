@@ -11,7 +11,7 @@
  *   intro + vuelo | sostén del último cuadro | fundido | pasos del despiece
  */
 import { PARADAS, CONNECTORS, SCENE, TIMING, LAUNCH, PARTS, STEPS, PART_SCALE,
-         CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, EXTRA_LABELS, HERO, CORTE, GIRO } from '../data/scene';
+         CONTENT_BOX, MOBILE_FRAME, DESPIECE_TIMING, EXTRA_LABELS, HERO, CORTE, GIRO, VUELO } from '../data/scene';
 import mascara from '../assets/mascara-cuadro1.svg';
 
 /* Lo que falta escribir se marca sólo mientras se desarrolla. */
@@ -41,6 +41,7 @@ const CFG = {
 		cajas: PARADAS.map((p) => p.corre ?? null),
 		corte: CORTE,
 		giro: GIRO,
+		vuelo: VUELO,
 	},
 	despiece: {
 		parts: parts.map((p) => ({
@@ -107,7 +108,6 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 					></video>
 				))}
 				<canvas class="layer" data-canvas width="404" height="720" aria-hidden="true"></canvas>
-				<canvas class="layer giro" data-giro aria-hidden="true"></canvas>
 				<div class="borde" data-borde aria-hidden="true"></div>
 				<div class="velo" data-velo aria-hidden="true"></div>
 				<img
@@ -122,6 +122,8 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 					height={SCENE.h}
 				/>
 			</div>
+			<canvas class="vivo" data-fuego aria-hidden="true"></canvas>
+			<canvas class="vivo giro" data-giro aria-hidden="true"></canvas>
 			<div class="sombra" data-sombra aria-hidden="true"></div>
 		</div>
 
@@ -286,12 +288,15 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	}
 	canvas.layer { inset: auto; top: 0; left: 0; background: #000; }
 
+	/* El lanzamiento en vivo: atrás el fuego y el humo, adelante el cohete. */
+	.vivo { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+
 	/* El velo negro de la apertura y del corte, y arriba el cohete recortado.
 	   El recuadro vertical es el mismo cuadro cortado desde x=438. */
 	.velo, .borde { position: absolute; inset: -2px; pointer-events: none; }
 	.velo { background: #000; will-change: opacity; }
 	.heroe {
-		opacity: 1;
+		opacity: 0;
 		pointer-events: none;
 		-webkit-mask: var(--mascara) 0 0 / 1280px 720px no-repeat;
 		mask: var(--mascara) 0 0 / 1280px 720px no-repeat;
@@ -337,7 +342,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	.falta { font-size: 0.875rem; color: var(--ink-dim); }
 
 	/* El cohete que gira: se puede agarrar con el mouse o con el dedo. */
-	.giro { opacity: 0; visibility: hidden; pointer-events: none; touch-action: pan-y; cursor: grab; }
+	.giro { touch-action: pan-y; cursor: grab; }
 	.giro[data-agarrable='1'] { pointer-events: auto; }
 	.giro[data-agarrado='1'] { cursor: grabbing; }
 	.girar { display: flex; align-items: center; gap: var(--space-100); font-size: 1rem; color: var(--ink-soft); }
@@ -382,9 +387,8 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	/* Carga ----------------------------------------------------------------- */
 	.loading {
 		position: absolute;
-		left: 50%;
-		bottom: var(--space-500);
-		transform: translateX(-50%);
+		right: var(--margen);
+		bottom: calc(var(--margen) + env(safe-area-inset-bottom));
 		display: flex;
 		align-items: center;
 		gap: var(--space-100);
@@ -394,7 +398,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	.stage[data-loading-on='1'] .loading { opacity: 1; }
 	.loading__bar {
 		display: block;
-		width: 132px;
+		width: 96px;
 		height: 2px;
 		background: #ffffff1f;
 		overflow: hidden;
@@ -419,7 +423,9 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 
 	@media (max-width: 860px) {
 		.copy { gap: var(--space-200); }
-		.copy[data-pos='der'] { left: var(--margen); }
+		/* El cohete parado a la izquierda y el texto al lado. */
+		.copy[data-pos='der'] { left: 45vw; right: 16px; top: 54%; bottom: auto; transform: translateY(-50%); }
+		.copy[data-pos='der'] .t-mega { font-size: clamp(2.5rem, min(14.5vw, 9vh), 6rem); }
 		.copy .t-body { font-size: 1rem; }
 	}
 
@@ -471,7 +477,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		position: absolute;
 		left: var(--margen);
 		right: var(--margen);
-		bottom: calc(100px + env(safe-area-inset-bottom));
+		bottom: calc(var(--margen) + env(safe-area-inset-bottom));
 		display: grid;
 		gap: var(--space-100);
 		max-width: 720px;
@@ -510,13 +516,13 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	.dp-tabs__barra i { display: block; height: 100%; background: var(--celeste); transform: scaleX(0); transform-origin: 0 0; }
 
 	@media (max-width: 860px) {
-		.dp-copy { bottom: calc(88px + env(safe-area-inset-bottom)); isolation: isolate; }
+		.dp-copy { bottom: calc(24px + env(safe-area-inset-bottom)); isolation: isolate; }
 		/* La pieza en primer plano se apaga antes de llegar al título. */
 		.dp-copy::before {
 			content: '';
 			position: absolute;
 			z-index: -1;
-			inset: -84px calc(var(--margen) * -1) -120px;
+			inset: -84px calc(var(--margen) * -1) -60px;
 			background: linear-gradient(180deg, transparent, #000 84px);
 		}
 		.dp-label { font-size: 0.75rem; }
@@ -619,8 +625,6 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			sticky.style.opacity = String(1 - smoothBand(p, FIN_DESPIECE, TOTAL));
 
 			avance.style.transform = `scaleX(${(p / TOTAL).toFixed(4)})`;
-			// La barra de abajo aparece con el despiece; antes no tapa nada.
-			document.documentElement.dataset.fase = p > FIN_HOLD ? 'resto' : 'vuelo';
 			root.dataset.p = p.toFixed(4);
 		}
 

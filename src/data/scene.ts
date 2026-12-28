@@ -199,7 +199,34 @@ export const GIRO = {
 	],
 };
 
-/** Tramos de video entre paradas. Comparten el frame de unión con la parada. */
+/** El lanzamiento, dibujado en vivo sobre negro: no hay video ni campo.
+ *
+ *  Cada pose es [cuadro, cola x, cola y, punta x, punta y]. De 142 a 190 manda
+ *  la tabla de `GIRO`; la última pose es la del cohete armado del despiece. El
+ *  resto son momentos del recorrido, en los mismos cuadros que las paradas. */
+export const VUELO = {
+	ancho: [
+		[0, 742, 622, 742, 92], [15, 742, 622, 742, 92],
+		[34, 742, 560, 742, 62], [62, 742, 420, 742, 62],
+		[98, 742, 424, 742, 66], [112, 742, 416, 742, 66],
+	],
+	vertical: [
+		[0, 202, 634, 202, 84], [15, 202, 634, 202, 84],
+		[34, 202, 560, 202, 74], [62, 202, 430, 202, 66],
+		[98, 202, 430, 202, 66], [112, 202, 424, 202, 66],
+	],
+	finAncho: [292.5, 363, 992.5, 363],
+	finVertical: [205, 654.8, 205, 60.2],
+	/** Cuadros: [empieza, termina] de cada cosa. */
+	enciende: [10, 17], apaga: [119, 137],
+	humo: [12, 33], piso: [22, 74],
+	rayas: [36, 70], rayasFin: [112, 142],
+	/** Se apoya en la imagen del cohete armado y sigue el despiece. */
+	frena: 189, derecho: 200, relevo: [203.5, 207.5],
+} as const;
+
+/** Tramos de video entre paradas. Ya no se usan: quedan como respaldo para los
+ *  navegadores sin WebGL2. Comparten el frame de unión con la parada. */
 export const CONNECTORS = [
 	// En táctil no se usa video: va la secuencia de /rocket/seq sobre canvas.
 	// `fromSrc`/`toSrc`: qué tramo del master cubre cada archivo, en frames de 24 fps.

@@ -10,6 +10,7 @@ import { buildAdvanceCurve, smoothBand, lerp } from './motion';
 import { mediaFit, fitTransform, esVertical } from './framing';
 import { createSecuencia } from './secuencia';
 import { createGiro, type Pose } from './giro';
+import { createFuego } from './fuego';
 
 export interface EngineCfg {
 	t: { intro: number; parada: number; conns: number[]; crossfade: number; framesPorParada: number };
@@ -23,6 +24,11 @@ export interface EngineCfg {
 	giro: {
 		piel: string; velocidad: number; frena: number; derecho: number; sale: number; fuera: number;
 		desde: number; paso: number; ancho: number[][]; vertical: number[][];
+	};
+	vuelo: {
+		ancho: number[][]; vertical: number[][]; finAncho: number[]; finVertical: number[];
+		enciende: number[]; apaga: number[]; humo: number[]; piso: number[]; rayas: number[]; rayasFin: number[];
+		frena: number; derecho: number; relevo: number[];
 	};
 }
 
@@ -48,6 +54,19 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	const MOB = { w: 404, h: 720 };
 
 	const isMobile = esVertical;
+
+	/* El lanzamiento se dibuja en vivo. Si el navegador no puede (sin WebGL2),
+	   queda la versión anterior, con video o con imágenes. */
+	const V = cfg.vuelo;
+	const lienzoGiro = root.querySelector('[data-giro]') as HTMLCanvasElement;
+	const lienzoFuego = root.querySelector('[data-fuego]') as HTMLCanvasElement;
+	const fuego = createFuego(lienzoFuego);
+	const giro = fuego ? createGiro(lienzoGiro, cfg.giro.piel, () => { nacio = performance.now(); pedirDibujo(); }) : null;
+	let vivo = !!giro;
+	let nacio = 0;
+	const seCayo = () => { if (!vivo) return; vivo = false; animando = false; lienzoGiro.style.display = lienzoFuego.style.display = 'none'; layout(); loadVideos(pedirDibujo); };
+	lienzoGiro.addEventListener('webglcontextlost', seCayo);
+	lienzoFuego.addEventListener('webglcontextlost', seCayo);
 	let mobile = isMobile();
 
 	/* En táctil no se usa <video>: en iOS puede no disparar nunca `loadeddata`
@@ -119,6 +138,8 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	}
 
 	async function loadVideos(onReady: () => void) {
+		// Con el lanzamiento en vivo no hay nada pesado que bajar.
+		if (vivo) { stage.dataset.loadingOn = '0'; onReady(); return; }
 		stage.dataset.loadingOn = '1';
 		setProgress(0);
 
@@ -205,6 +226,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 
 	/* ---- encuadre --------------------------------------------------------- */
 	let openFit = 0;
+	const apertura = () => (vivo ? 1 : openFit);
 	/** Con canvas el material es el recuadro 9:16, así que se encuadra igual
 	    que en celular aunque estemos en escritorio. */
 	const comoCelular = () => mobile || usaCanvas;
@@ -214,16 +236,16 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	let fit = mediaFit(innerWidth, innerHeight, comoCelular(), SCENE_W, SCENE_H, 0);
 	let baseTransform = '';
 	let corrido = 0;
-	/** 0 a 1: cuánto se acuesta el cohete en celular durante su parada. */
+	/** 0 a 1: cuánto se corrió el cohete a la izquierda en vertical. */
 	let ladeo = 0;
 
 	function aplicarTransform() {
 		if (ladeo) {
-			// Los cuadros verticales tienen el cohete derecho y el fondo ya es
-			// negro puro: se gira el recuadro entero y no se nota el borde.
-			const s = fit.s * lerp(1, 0.86, ladeo);
-			const cy = lerp(fit.cy, (stage.clientHeight || innerHeight) * 0.38, ladeo);
-			frame.style.transform = `translate(${fit.cx}px, ${cy}px) rotate(${45 * ladeo}deg) scale(${s}) translate(${-MOB.w / 2}px, ${-MOB.h / 2}px)`;
+			// En vertical el cohete queda parado a la izquierda, con el texto al
+			// lado. El fondo ya es negro puro, así que correrlo no descubre nada.
+			const cx = lerp(fit.cx, innerWidth * 0.22, ladeo);
+			const cy = lerp(fit.cy, (stage.clientHeight || innerHeight) * 0.54, ladeo);
+			frame.style.transform = `translate(${cx}px, ${cy}px) scale(${fit.s}) translate(${-MOB.w / 2}px, ${-MOB.h / 2}px)`;
 			return;
 		}
 		frame.style.transform = corrido ? `translate(${corrido}px, 0) ${baseTransform}` : baseTransform;
@@ -235,7 +257,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		const H = comoCelular() ? MOB.h : SCENE_H;
 		frame.style.width = `${W}px`;
 		frame.style.height = `${H}px`;
-		fit = mediaFit(vw, vh, comoCelular(), W, H, openFit);
+		fit = mediaFit(vw, vh, comoCelular(), W, H, apertura());
 		baseTransform = fitTransform(fit, W, H);
 		aplicarTransform();
 		frame.dataset.vertical = comoCelular() ? '1' : '0';
@@ -256,70 +278,115 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		return Math.min(0, Math.max(0.56 * vw - der, 0.04 * vw - izq));
 	}
 
-	/* ---- el cohete que gira ------------------------------------------------ */
+	/* ---- el lanzamiento en vivo -------------------------------------------- */
 	const G = cfg.giro;
-	const lienzoGiro = root.querySelector('[data-giro]') as HTMLCanvasElement;
 	const pista = root.querySelector('[data-girar]') as HTMLElement | null;
-	let giro: ReturnType<typeof createGiro> | undefined;   // undefined: sin pedir
 	let ang = 0;                 // giro acumulado, en radianes
 	let vel = G.velocidad;       // el arrastre la cambia y después vuelve sola
-	let suelto = 0;              // 1: gira libre · 0: clavado como en el video
-	let cuadroGiro = 0;          // cuadro del video en el que está parado
-	let girando = false, agarrado = false;
+	let suelto = 1;              // 1: gira libre · 0: de frente, para el despiece
+	let cuadro = 0;              // en qué momento del vuelo está
+	let animando = false, agarrado = false;
 	const RAD = Math.PI / 180, VUELTA = Math.PI * 2;
 
-	function poseEn(f: number): Pose {
-		const t = comoCelular() ? G.vertical : G.ancho;
-		const x = Math.min(Math.max((f - G.desde) / G.paso, 0), t.length - 1.001);
-		const i = Math.floor(x), u = x - i;
-		const v = t[i].map((n, k) => lerp(n, t[i + 1][k], u));
-		return { cola: [v[0], v[1]], punta: [v[2], v[3]] };
+	/** La lista completa de poses: despegue, vuelo inclinado y cohete armado. */
+	const armar = (ini: number[][], tabla: number[][], fin: number[]) => [
+		...ini, ...tabla.map((q, i) => [G.desde + i * G.paso, ...q]), [V.derecho, ...fin], [cfg.launch.frames, ...fin],
+	];
+	const POSES = { ancho: armar(V.ancho, G.ancho, V.finAncho), vertical: armar(V.vertical, G.vertical, V.finVertical) };
+
+	/** Pose en coordenadas del cuadro, con la velocidad continua entre claves. */
+	function poseEn(f: number) {
+		const t = comoCelular() ? POSES.vertical : POSES.ancho;
+		let i = 0;
+		while (i < t.length - 2 && t[i + 1][0] <= f) i++;
+		const a = t[i], b = t[i + 1], h = b[0] - a[0], u = Math.min(Math.max((f - a[0]) / h, 0), 1);
+		const m = (j: number, k: number) => {
+			if (j <= 0 || j >= t.length - 1) return 0;
+			const d0 = (t[j][k] - t[j - 1][k]) / (t[j][0] - t[j - 1][0]), d1 = (t[j + 1][k] - t[j][k]) / (t[j + 1][0] - t[j][0]);
+			return d0 * d1 <= 0 ? 0 : (2 * d0 * d1) / (d0 + d1);      // no se pasa de largo
+		};
+		const u2 = u * u, u3 = u2 * u;
+		return [1, 2, 3, 4].map((k) => (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * h * m(i, k) + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * h * m(i + 1, k));
 	}
 
-	function dibujarGiro() {
+	/** Del cuadro a la pantalla, con el mismo encuadre que usa el despiece. */
+	function aPantalla(x: number, y: number): [number, number] {
+		const W = comoCelular() ? MOB.w : SCENE_W, H = comoCelular() ? MOB.h : SCENE_H;
+		const cx = ladeo ? lerp(fit.cx, innerWidth * 0.22, ladeo) : fit.cx + corrido;
+		const cy = ladeo ? lerp(fit.cy, (stage.clientHeight || innerHeight) * 0.54, ladeo) : fit.cy;
+		return [cx + (x - W / 2) * fit.s, cy + (y - H / 2) * fit.s];
+	}
+
+	function dibujarVivo(ahora: number, dt: number) {
+		const f = cuadro, t = ahora / 1000;
+		const vw = innerWidth, vh = stage.clientHeight || innerHeight;
+		const q = poseEn(f);
+		const prende = smoothBand(f, V.enciende[0], V.enciende[1]), apaga = smoothBand(f, V.apaga[0], V.apaga[1]);
+		const fu = prende * (1 - apaga);
+		// El motor hace vibrar al cohete mientras está cerca del piso.
+		const tiembla = fu * (1 - smoothBand(f, 30, 60)) * 1.1;
+		const dx = tiembla * Math.sin(t * 71), dy = tiembla * 0.6 * Math.sin(t * 93 + 1);
+		const cola = aPantalla(q[0] + dx, q[1] + dy), punta = aPantalla(q[2] + dx, q[3] + dy);
+		const pose: Pose = { cola, punta };
+		const largo = Math.hypot(punta[0] - cola[0], punta[1] - cola[1]);
+		// El piso se va para abajo a medida que sube.
+		const sube = Math.max(0, f - V.piso[0]) / (V.piso[1] - V.piso[0]);
+		const piso = aPantalla(0, V[comoCelular() ? 'vertical' : 'ancho'][0][2] + 2.5)[1] + sube * sube * largo * 2.6;
+
 		// Al soltarse del giro libre, va a la vuelta entera más cercana.
-		const entero = Math.round(ang / VUELTA) * VUELTA;
-		const g = lerp(entero, ang, suelto);
-		// Las aletas están a 120°, pero en el video las dos de abajo se ven más
+		const g = lerp(Math.round(ang / VUELTA) * VUELTA, ang, suelto);
+		// Las aletas están a 120°, pero en el despiece las dos de abajo se ven más
 		// abiertas: se acomodan mientras vuelve a su lugar.
 		const v = 1 - suelto;
 		const aletas: [number, number, number] = [90 * RAD, lerp(-30, -47, v) * RAD, lerp(-150, -117, v) * RAD];
-		const cuadro = comoCelular() ? MOB : { w: SCENE_W, h: SCENE_H };
-		const escala = Math.min(fit.s * Math.min(devicePixelRatio || 1, 2), 2.25);
-		giro!.dibujar(poseEn(cuadroGiro), g, aletas, cuadro, escala);
+		giro!.dibujar(pose, g, aletas, { w: vw, h: vh }, Math.min(devicePixelRatio || 1, 2.5), piso, fu * (0.9 + 0.1 * Math.sin(t * 40)), suelto);
+		fuego!.dibujar({
+			cola, punta, piso, fuego: fu,
+			humo: smoothBand(f, V.humo[0], V.humo[1]),
+			estela: smoothBand(f, 34, 66) * (1 - apaga),
+			vel: smoothBand(f, V.rayas[0], V.rayas[1]) * (1 - smoothBand(f, V.rayasFin[0], V.rayasFin[1])),
+			luz: 1 - smoothBand(f, 176, 200),
+		}, t, vw, vh, dt);
 	}
 
 	let antes = 0;
 	function tick(t: number) {
-		if (!girando) return;
-		const dt = Math.min(0.05, (t - antes) / 1000 || 0);
+		if (!animando || !vivo) return;
+		const dt = Math.min(0.1, (t - antes) / 1000 || 0);
 		antes = t;
 		if (suelto > 0.999 && !agarrado) {
 			vel += (G.velocidad - vel) * (1 - Math.exp(-1.6 * dt));
 			ang += vel * dt;
 		}
-		dibujarGiro();
+		if (nacio) {
+			const entra = smoothBand(t - nacio, 0, 1100);
+			lienzoGiro.style.opacity = String(opVivo * entra);
+			// Al final el fondo ya es negro puro: se retira sin que se note y deja
+			// ver la imagen del cohete armado, que está abajo.
+			lienzoFuego.style.opacity = cuadro > V.derecho + 1 ? '0' : String(entra);
+		}
+		dibujarVivo(t, dt);
 		requestAnimationFrame(tick);
 	}
 
+	let opVivo = 0;
 	/** Se llama en cada cuadro de scroll con la posición sin recortar. */
-	function actualizarGiro(crudo: number) {
-		// Se prepara un rato antes, para que no se note la carga.
-		if (giro === undefined && crudo > 60) giro = createGiro(lienzoGiro, G.piel);
-		const K = cfg.corte;
-		const op = giro?.listo && crudo >= (K.negro + K.hasta) / 2 ? 1 - smoothBand(crudo, G.sale, G.fuera) : 0;
-		lienzoGiro.style.opacity = String(op);
-		lienzoGiro.style.visibility = op > 0.001 ? 'visible' : 'hidden';
-		suelto = 1 - smoothBand(crudo, G.frena, G.derecho);
-		cuadroGiro = Math.max(crudo, K.b);
-		lienzoGiro.dataset.agarrable = op > 0.99 && suelto > 0.999 && crudo > K.fin ? '1' : '0';
-		if (pista) pista.hidden = !giro?.listo;
-		if (op > 0.001 && !girando) { girando = true; antes = performance.now(); dibujarGiro(); requestAnimationFrame(tick); }
-		else if (op <= 0.001) girando = false;
+	function actualizarVivo(crudo: number, p: number) {
+		cuadro = crudo;
+		opVivo = giro!.listo ? 1 - smoothBand(crudo, V.relevo[0], V.relevo[1]) : 0;
+		suelto = 1 - smoothBand(crudo, V.frena, V.derecho);
+		lienzoGiro.dataset.agarrable = opVivo > 0.99 && suelto > 0.999 ? '1' : '0';
+		if (pista) pista.hidden = !giro!.listo;
+		const ver = opVivo > 0.001 && p <= TOTAL + 0.5 && enPantalla;
+		if (ver && !animando) { animando = true; antes = performance.now(); requestAnimationFrame(tick); }
+		else if (!ver) { animando = false; lienzoGiro.style.opacity = lienzoFuego.style.opacity = '0'; }
 	}
+	// Fuera de la vista no se dibuja nada.
+	let enPantalla = true;
+	new IntersectionObserver(([e]) => { enPantalla = e.isIntersecting; pedirDibujo(); }).observe(root);
 
-	// Arrastre: el cohete está inclinado 45°, así que cuenta el movimiento
-	// cruzado a su eje. Con el dedo, el gesto vertical sigue siendo scroll.
+	// Arrastre: cuenta el movimiento cruzado al eje, que está a 45° en pantalla
+	// ancha y vertical en celular. Con el dedo, el gesto vertical sigue siendo scroll.
 	let px = 0, py = 0, pt = 0;
 	lienzoGiro.addEventListener('pointerdown', (e) => {
 		if (lienzoGiro.dataset.agarrable !== '1') return;
@@ -329,7 +396,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	});
 	lienzoGiro.addEventListener('pointermove', (e) => {
 		if (!agarrado) return;
-		const d = -((e.clientX - px) + (e.clientY - py)) * 0.012;
+		const d = -((e.clientX - px) + (comoCelular() ? 0 : e.clientY - py)) * 0.012;
 		const dt = Math.max(1, e.timeStamp - pt) / 1000;
 		if (suelto > 0.999) ang += d;
 		vel = lerp(vel, Math.max(-9, Math.min(9, d / dt)), 0.4);
@@ -339,6 +406,45 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	lienzoGiro.addEventListener('pointerup', soltar);
 	lienzoGiro.addEventListener('pointercancel', soltar);
 
+	/** Textos de las paradas y el corrimiento del cohete para dejarles lugar. */
+	function textos(p: number, f: number) {
+		// --- textos: se leen durante las paradas
+		let op = 0, corre = 0, lad = 0;
+		for (let i = 0; i < copies.length; i++) {
+			const [a, b] = stops[i];
+			const o = smoothBand(p, a - 0.1, a + 0.3) * (1 - smoothBand(p, b - 0.35, b));
+			copies[i].style.opacity = String(o);
+			copies[i].style.visibility = o <= 0.001 ? 'hidden' : 'visible';
+			op = Math.max(op, o);
+			const caja = cfg.cajas[i];
+			if (caja) {
+				// La capa se corre antes de que entre el
+				// texto y vuelve a cero después: en la costura con el despiece vale 0.
+				const u = smoothBand(p, a - 0.35, a + 0.1) * (1 - smoothBand(p, b - 0.1, b + 0.35));
+				if (comoCelular()) lad = u;
+				else corre = corrimiento(caja) * u;
+			}
+		}
+		// Sobre negro no hace falta, y le apagaría la cola al cohete.
+		sombra.style.opacity = String(f < cfg.corte.b && !(vivo && !comoCelular()) ? op : 0);
+
+		const nuevo = Math.round(corre * 10) / 10;
+		if (nuevo !== corrido || lad !== ladeo) { corrido = nuevo; ladeo = lad; aplicarTransform(); }
+	}
+
+	function renderVivo(p: number, crudo: number, force: boolean) {
+		if (force) layout();
+		for (const el of [velo, borde, heroe, lienzo, stills[0], ...conns]) el.style.opacity = '0';
+		const h = 1 - smoothBand(p, 0.35, 0.95);
+		heroCopy.style.opacity = String(h);
+		heroCopy.style.visibility = h <= 0.001 ? 'hidden' : 'visible';
+		// Abajo espera la imagen del cohete armado, igual a la del despiece.
+		stills[1].style.opacity = String(giro!.listo ? smoothBand(crudo, V.derecho + 1, V.relevo[0]) : 0);
+		textos(p, crudo);
+		actualizarVivo(crudo, p);
+		root.dataset.f = crudo.toFixed(2);
+	}
+
 	/* ---- dibujo ----------------------------------------------------------- */
 	function render(p: number, force = false) {
 		// --- posición en el master, continua
@@ -346,6 +452,8 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		// El fundido que trae el video se saltea detrás del corte a negro.
 		const K = cfg.corte;
 		const f = crudo < (K.negro + K.hasta) / 2 ? Math.min(crudo, K.a) : Math.max(crudo, K.b);
+
+		if (vivo) { renderVivo(p, crudo, force); return; }
 
 		// --- apertura: el cohete recortado va arriba de un velo negro. Al bajar
 		// se va el velo y aparece el paisaje; el recorte es el mismo cuadro, en
@@ -410,30 +518,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 			stills[1].style.opacity = String(vis * endStill);
 		}
 
-		// --- textos: se leen durante las paradas
-		let op = 0, corre = 0, lad = 0;
-		for (let i = 0; i < copies.length; i++) {
-			const [a, b] = stops[i];
-			const o = smoothBand(p, a - 0.1, a + 0.3) * (1 - smoothBand(p, b - 0.35, b));
-			copies[i].style.opacity = String(o);
-			copies[i].style.visibility = o <= 0.001 ? 'hidden' : 'visible';
-			op = Math.max(op, o);
-			const caja = cfg.cajas[i];
-			if (caja) {
-				// La capa se corre (o se acuesta, en vertical) antes de que entre el
-				// texto y vuelve a cero después: en la costura con el despiece vale 0.
-				const u = smoothBand(p, a - 0.35, a + 0.1) * (1 - smoothBand(p, b - 0.1, b + 0.35));
-				if (comoCelular()) lad = u;
-				else corre = corrimiento(caja) * u;
-			}
-		}
-		// Sobre negro no hace falta, y le apagaría la cola al cohete.
-		sombra.style.opacity = String(f < K.b ? op : 0);
-
-		const nuevo = Math.round(corre * 10) / 10;
-		if (nuevo !== corrido || lad !== ladeo) { corrido = nuevo; ladeo = lad; aplicarTransform(); }
-
-		actualizarGiro(crudo);
+		textos(p, f);
 
 		root.dataset.f = f.toFixed(2);
 	}

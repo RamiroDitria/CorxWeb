@@ -1,7 +1,7 @@
 import { lerp } from './motion';
 
 /** Aire arriba para la marca, en celular. */
-export const TOPE = 72;
+export const TOPE = 88;
 /** Margen inferior. */
 export const BORDE = 10;
 

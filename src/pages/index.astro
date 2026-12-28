@@ -15,6 +15,26 @@ const EMAIL = 'corxcohetes@gmail.com';
 	<main id="contenido">
 		<RocketAnimation />
 
+		<section class="vuelo" id="vuelo" aria-label="El vuelo real del CORX">
+			<figure class="vuelo__grande">
+				<picture>
+					<source media="(max-aspect-ratio: 1/1)" srcset="/fotos/vuelo-m-1100.webp 1100w, /fotos/vuelo-m-1600.webp 1600w" sizes="100vw" />
+					<img src="/fotos/vuelo-1400.webp" srcset="/fotos/vuelo-1400.webp 1400w, /fotos/vuelo-2400.webp 2400w, /fotos/vuelo-3840.webp 3840w" sizes="100vw"
+						width="2400" height="1597" loading="lazy" decoding="async" alt="El CORX despegando, con una columna de humo blanco debajo" />
+				</picture>
+				<figcaption>
+					<h2 class="t-mega" data-fin-aire><span>Así voló</span></h2>
+					<p class="sec__txt">Desafío Argentino de Cohetería Experimental, 27 de julio de 2026.</p>
+				</figcaption>
+			</figure>
+			<div class="vuelo__par">
+				<img src="/fotos/despegue-800.webp" srcset="/fotos/despegue-800.webp 800w, /fotos/despegue-1400.webp 1400w, /fotos/despegue-2600.webp 2600w" sizes="(max-width: 860px) 100vw, 50vw"
+					width="1400" height="932" loading="lazy" decoding="async" alt="El CORX saliendo de la rampa" />
+				<img src="/fotos/cohete-real-800.webp" srcset="/fotos/cohete-real-800.webp 800w, /fotos/cohete-real-1400.webp 1400w, /fotos/cohete-real-2600.webp 2600w" sizes="(max-width: 860px) 100vw, 50vw"
+					width="1400" height="933" loading="lazy" decoding="async" alt="El CORX en manos del equipo, con los parches del lanzador y del desafío" />
+			</div>
+		</section>
+
 		<section class="sec" id="quienes">
 			<h2 class="t-mega reveal"><span>Estudiantes</span><span>que lanzan</span><span>cohetes</span></h2>
 			<p class="sec__txt reveal">
@@ -56,6 +76,46 @@ const EMAIL = 'corxcohetes@gmail.com';
 </Layout>
 
 <style>
+	/* El vuelo real --------------------------------------------------------- */
+	.vuelo { background: #000; }
+	.vuelo img { display: block; width: 100%; object-fit: cover; }
+	.vuelo__grande { position: relative; margin: 0; height: 100svh; min-height: 520px; }
+	/* La foto arranca debajo del menú, así no le tapa la punta al cohete. */
+	.vuelo__grande { --alto-menu: 76px; padding-top: var(--alto-menu); box-sizing: border-box; }
+	.vuelo__grande picture, .vuelo__grande img { display: block; width: 100%; height: 100%; }
+	.vuelo__grande img { object-position: 50% 0; }
+	.vuelo__grande .sec__txt { max-width: none; }
+	/* Entra desde el negro del despiece y deja leer el título. */
+	.vuelo__grande::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background:
+			linear-gradient(180deg, #000 var(--alto-menu), transparent calc(var(--alto-menu) + 44px)),
+			linear-gradient(0deg, #000 0, transparent 22%),
+			linear-gradient(90deg, rgb(0 0 0 / 0.78) 0, transparent 44%);
+	}
+	@media (max-width: 860px) {
+		.vuelo__grande::after {
+			background:
+				linear-gradient(180deg, #000 var(--alto-menu), transparent calc(var(--alto-menu) + 44px)),
+				linear-gradient(0deg, #000 0, rgb(0 0 0 / 0.6) 20%, transparent 40%);
+		}
+	}
+	.vuelo figcaption {
+		position: absolute;
+		z-index: 1;
+		left: var(--margen);
+		right: var(--margen);
+		bottom: var(--margen);
+		display: grid;
+		gap: var(--space-200);
+	}
+	.vuelo .sec__txt { color: var(--ink); }
+	.vuelo__par { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px 0 var(--space-700); }
+	.vuelo__par img { aspect-ratio: 3 / 2; height: auto; }
+	@media (max-width: 860px) { .vuelo__par { grid-template-columns: 1fr; } }
+
 	.sec {
 		position: relative;
 		display: grid;
@@ -123,7 +183,7 @@ const EMAIL = 'corxcohetes@gmail.com';
 	.mail:active { transform: translateY(1px); }
 
 	.pie {
-		padding: var(--space-400) var(--margen) calc(110px + env(safe-area-inset-bottom));
+		padding: var(--space-400) var(--margen) calc(var(--margen) + env(safe-area-inset-bottom));
 		background: #131313;
 	}
 	.pie__inner {
