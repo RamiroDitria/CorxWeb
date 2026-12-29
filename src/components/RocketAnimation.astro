@@ -47,7 +47,7 @@ const CFG = {
 		parts: parts.map((p) => ({
 			id: p.id, name: p.name, w: p.w, h: p.h, ax: p.ax, ay: p.ay,
 			fx: p.fx, fy: p.fy, step: p.step, internal: !!p.internal,
-			side: p.labelSide, delay: p.delay, salida: p.salida, tiempo: p.tiempo,
+			side: p.labelSide, delay: p.delay, salida: p.salida, tiempo: p.tiempo, apretado: p.apretado,
 		})),
 		steps: STEPS.map((s) => ({ n: s.n, title: s.title, scroll: s.scroll, zoom: s.zoom || 1, foco: s.foco, sigue: s.sigue, abajo: s.abajo })),
 		extras: EXTRA_LABELS,

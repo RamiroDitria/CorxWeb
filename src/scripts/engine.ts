@@ -11,6 +11,7 @@ import { mediaFit, fitTransform, esVertical } from './framing';
 import { createSecuencia } from './secuencia';
 import { createGiro, type Pose } from './giro';
 import { createFuego } from './fuego';
+import { createRitmo } from './ritmo';
 
 export interface EngineCfg {
 	t: { intro: number; parada: number; conns: number[]; crossfade: number; framesPorParada: number };
@@ -286,6 +287,8 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	let suelto = 1;              // 1: gira libre · 0: de frente, para el despiece
 	let cuadro = 0;              // en qué momento del vuelo está
 	let animando = false, agarrado = false;
+	const ritmo = createRitmo();
+	ritmo.medirPantalla();
 	const RAD = Math.PI / 180, VUELTA = Math.PI * 2;
 
 	/** La lista completa de poses: despegue, vuelo inclinado y cohete armado. */
@@ -338,7 +341,8 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		const frente = Math.round(ang / VUELTA + 0.2) * VUELTA;
 		const g = lerp(frente, ang, suelto);
 		const aletas: [number, number, number] = [90 * RAD, -30 * RAD, -150 * RAD];
-		const escala = Math.min(devicePixelRatio || 1, 2.5);
+		// El cohete es lo que se mira: baja mucho menos que el humo.
+		const escala = Math.min(devicePixelRatio || 1, 2.5) * (0.6 + 0.4 * ritmo.calidad);
 
 		// En el despiece es el mismo cohete, con las piezas corridas por el eje.
 		if (piezas) {
@@ -357,7 +361,8 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 			estela: smoothBand(f, 34, 66) * (1 - apaga),
 			vel: smoothBand(f, V.rayas[0], V.rayas[1]) * (1 - smoothBand(f, V.rayasFin[0], V.rayasFin[1])),
 			luz: 1 - smoothBand(f, 176, 200),
-		}, t, vw, vh, dt);
+		}, t, vw, vh, ritmo.calidad);
+		ritmo.cuadro(dt);
 	}
 
 	/** El cohete según el despiece; `null` mientras vuela. */
@@ -368,11 +373,11 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	let antes = 0;
 	function tick(t: number) {
 		if (!animando || !vivo) return;
-		const dt = Math.min(0.1, (t - antes) / 1000 || 0);
+		const dt = Math.min(0.3, (t - antes) / 1000 || 0);
 		antes = t;
 		if (suelto > 0.999 && !agarrado) {
 			vel += (G.velocidad - vel) * (1 - Math.exp(-1.6 * dt));
-			ang += vel * dt;
+			ang += vel * Math.min(dt, 0.1);
 		}
 		if (nacio) {
 			const entra = smoothBand(t - nacio, 0, 1100);
@@ -454,6 +459,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		textos(p, crudo);
 		actualizarVivo(crudo);
 		root.dataset.f = crudo.toFixed(2);
+		root.dataset.ritmo = `${ritmo.hz} Hz, detalle ${ritmo.calidad}`;
 	}
 
 	/* ---- dibujo ----------------------------------------------------------- */

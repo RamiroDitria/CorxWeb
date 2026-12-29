@@ -30,6 +30,7 @@ uniform vec3 uAletas;   // ángulo de cada aleta con el giro en cero
 uniform sampler2D uPiel;
 uniform float uPiso;    // altura del piso brillante, en px
 uniform float uCalor;   // luz del fuego sobre la cola
+uniform int uMuestras;   // por píxel: en pantallas densas alcanza con menos
 uniform float uSep[5];   // cuánto se corrió cada pieza por el eje, en largos de cohete
 
 const float PI = 3.14159265;
@@ -132,20 +133,22 @@ void main() {
 	if (espejo) q.y = uPiso - baja - uCola.y;
 	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < L * min(0., uSep[0]) - 8. || dot(q, eje) > L * (1. + max(0., uSep[4])) + 8.) { color = vec4(0.); return; }
 	vec4 t = vec4(0.);
+	float N = float(uMuestras);
 	for (int i = 0; i < 8; i++) {
-		vec2 o = vec2(float(i) + .5, mod(float(i) * 3. + 1.5, 8.)) / 8. - .5;
+		if (i >= uMuestras) break;
+		vec2 o = vec2(float(i) + .5, mod(float(i) * 3. + 1.5, N)) / N - .5;
 		vec2 w = (p + o) * esc;
 		if (espejo) w = vec2(w.x + (o.x * 5.) * baja / L, 2. * uPiso - w.y + o.y * 7. * baja / L * 4.);
 		t += punto(w, L, eje, arr);
 	}
-	color = t / 8.;                 // con transparencia: atrás van el fuego y el humo
+	color = t / N;                 // con transparencia: atrás van el fuego y el humo
 	if (espejo) color *= .30 * exp(-baja / L * 9.);
 }`;
 
 const JUNTO = [0, 0, 0, 0, 0];
 
 export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () => void = () => {}) {
-	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
+	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
 	if (!gl) return null;
 
 	const compilar = (tipo: number, codigo: string) => {
@@ -169,7 +172,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () =
 	gl.enableVertexAttribArray(a);
 	gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 	const u = (n: string) => gl.getUniformLocation(prog, n);
-	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas'), piso: u('uPiso'), calor: u('uCalor'), sep: u('uSep') };
+	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas'), piso: u('uPiso'), calor: u('uCalor'), sep: u('uSep'), muestras: u('uMuestras') };
 
 	let listo = false, perdido = false;
 	const img = new Image();
@@ -203,7 +206,22 @@ export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () =
 			gl.uniform1f(U.piso, piso);
 			gl.uniform1f(U.calor, calor);
 			gl.uniform1fv(U.sep, sep);
+			gl.uniform1i(U.muestras, escala >= 1.75 ? 4 : 8);
 			gl.uniform3f(U.aletas, ...aletas);
+			// Sólo se calcula el rectángulo que ocupa el cohete (y su reflejo); el
+			// resto de la pantalla queda transparente sin gastar nada.
+			const [cx, cy] = pose.cola, dx = pose.punta[0] - cx, dy = pose.punta[1] - cy;
+			const L = Math.hypot(dx, dy), a0 = Math.min(0, sep[0]) - 0.02, a1 = 1 + Math.max(0, sep[4]) + 0.02, m = L * 0.09 + 6;
+			let x0 = Math.min(cx + dx * a0, cx + dx * a1) - m, x1 = Math.max(cx + dx * a0, cx + dx * a1) + m;
+			let y0 = Math.min(cy + dy * a0, cy + dy * a1) - m, y1 = Math.max(cy + dy * a0, cy + dy * a1) + m;
+			if (piso < cuadro.h) y1 = cuadro.h;
+			x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(cuadro.w, x1); y1 = Math.min(cuadro.h, y1);
+			gl.disable(gl.SCISSOR_TEST);
+			gl.clearColor(0, 0, 0, 0);
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			if (x1 <= x0 || y1 <= y0) return;
+			gl.enable(gl.SCISSOR_TEST);
+			gl.scissor(Math.floor(x0 * escala), Math.floor(h - y1 * escala), Math.ceil((x1 - x0) * escala) + 1, Math.ceil((y1 - y0) * escala) + 1);
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
 		},
 	};

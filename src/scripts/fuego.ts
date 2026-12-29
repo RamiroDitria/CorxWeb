@@ -114,7 +114,7 @@ void main() {
 
 	// humo contra el piso, iluminado por el fuego
 	vec2 q = vec2((p.x - uCola.x) / L, (p.y - uPiso) / L);
-	if (uHumo > .001 && q.y < .05 && q.y > -.55) {
+	if (uHumo > .001 && q.y < .05 && q.y > -.55 && abs(q.x) < .45 + 1.35 * uHumo) {
 		vec3 n; float den = humo(q, n) * smoothstep(.045, -.01, q.y);
 		if (den > .002) {
 			vec2 foco = vec2(0., -max(piso * .5, .05)), a = foco - q;
@@ -154,7 +154,7 @@ export interface EstadoFuego {
 }
 
 export function createFuego(canvas: HTMLCanvasElement) {
-	const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
+	const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
 	if (!gl) return null;
 	const prog = gl.createProgram()!;
 	for (const [tipo, codigo] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
@@ -171,12 +171,9 @@ export function createFuego(canvas: HTMLCanvasElement) {
 	const U: Record<string, WebGLUniformLocation | null> = {};
 	for (const n of ['uRes', 'uCuadro', 'uCola', 'uPunta', 'uT', 'uFuego', 'uHumo', 'uEstela', 'uVel', 'uLuz', 'uPiso']) U[n] = gl.getUniformLocation(prog, n);
 
-	// Si la placa no da abasto, baja sola la resolución del humo.
-	let calidad = 1, lentos = 0;
 	return {
-		dibujar(e: EstadoFuego, t: number, vw: number, vh: number, dt: number) {
-			if (dt > 0.03) { if (++lentos > 24 && calidad > 0.45) { calidad *= 0.75; lentos = 0; } } else lentos = Math.max(0, lentos - 1);
-			const esc = Math.min(1, Math.sqrt(900000 / (vw * vh))) * calidad;
+		dibujar(e: EstadoFuego, t: number, vw: number, vh: number, calidad = 1) {
+			const esc = Math.min(1, Math.sqrt(700000 / (vw * vh))) * calidad;
 			const w = Math.round(vw * esc), h = Math.round(vh * esc);
 			if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 			gl.viewport(0, 0, w, h);

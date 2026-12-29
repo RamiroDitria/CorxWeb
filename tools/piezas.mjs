@@ -46,7 +46,7 @@ const r = await p.evaluate(async ({ frag, piezas, piel, GIRO }) => {
 		c.width = q.w * q.e; c.height = q.h * q.e; gl.viewport(0, 0, c.width, c.height);
 		gl.uniform2f(u('uRes'), c.width, c.height); gl.uniform2f(u('uCuadro'), q.w, q.h);
 		gl.uniform2f(u('uCola'), ...q.cola); gl.uniform2f(u('uPunta'), ...q.punta); gl.uniform1f(u('uGiro'), GIRO * R);
-		gl.uniform3f(u('uAletas'), 90 * R, -30 * R, -150 * R); gl.uniform1f(u('uPiso'), 1e5); gl.uniform1f(u('uCalor'), 0);
+		gl.uniform3f(u('uAletas'), 90 * R, -30 * R, -150 * R); gl.uniform1f(u('uPiso'), 1e5); gl.uniform1f(u('uCalor'), 0); gl.uniform1i(u('uMuestras'), 8);
 		gl.uniform1fv(u('uSep'), [0, 1, 2, 3, 4].map((i) => (q.negro || i === q.n ? 0 : i < q.n ? -9 : 9)));
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const x = k.getContext('2d');

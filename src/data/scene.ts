@@ -45,8 +45,10 @@ export interface Part {
 	/** Sale deslizándose por un extremo: primero hasta esta x, sin subir ni bajar,
 	 *  y recién afuera va a su lugar. */
 	salida?: number;
-	/** En qué parte del paso se mueve (0 a 1). Sólo para las que tienen `salida`. */
+	/** En qué parte del paso se mueve (0 a 1). */
 	tiempo?: readonly [number, number];
+	/** Alto mientras está adentro del tubo (1 = el suyo); afuera se infla. */
+	apretado?: number;
 	/** Va escondida adentro del cohete y aparece al salir. */
 	internal?: boolean;
 	/** Lado al que sale su nombre en el cuadro final. */
@@ -59,15 +61,15 @@ export interface Part {
    son el respaldo sin WebGL2 y salen de ahí con `tools/piezas.mjs`. Los cortes
    están en `CORTES` (`giro.ts`): si se cambian, cambian también estas medidas. */
 export const PARTS: Part[] = [
-	{ id: 'motor',           name: 'Motor con tobera',      nw: 137, nh: 38,  ax: 130,    ay: 347,   fx: 167,    fy: 267.9, step: 5, salida: -14, tiempo: [0.16, 0.9], internal: true, labelSide: 'above' },
-	{ id: 'paracaidas',      name: 'Paracaídas y cordones', nw: 149, nh: 77,  ax: 752.9,  ay: 329.5, fx: 831.9,  fy: 234.9, step: 2, internal: true, labelSide: 'above' },
-	{ id: 'plaqueta',        name: 'Plaqueta',              nw: 131, nh: 46,  ax: 602.3,  ay: 342.6, fx: 595.8,  fy: 261.1, step: 3, internal: true, labelSide: 'above' },
+	{ id: 'motor',           name: 'Motor con tobera',      nw: 137, nh: 38,  ax: 110,    ay: 347,   fx: 147,    fy: 267.9, step: 5, salida: -34, tiempo: [0.16, 0.9], internal: true, labelSide: 'above' },
+	{ id: 'paracaidas',      name: 'Paracaídas y cordones', nw: 149, nh: 77,  ax: 760,    ay: 330.4, fx: 874.5,  fy: 234.9, step: 2, salida: 931, tiempo: [0.08, 0.72], apretado: 0.55, internal: true, labelSide: 'above' },
+	{ id: 'plaqueta',        name: 'Plaqueta',              nw: 131, nh: 46, escala: 0.78, ax: 606.5, ay: 345, fx: 611.6,  fy: 262, step: 3, salida: 719, tiempo: [0.06, 0.88], internal: true, labelSide: 'above' },
 	// El cohete. Con WebGL2 no se usan estas imágenes: sigue dibujado en vivo.
-	{ id: 'aletas', name: 'Aletas y tubo UTN FRC', nw: 912, nh: 512, escala: 0.25, ax: 286, ay: 299, fx: 108.5, fy: 299, step: 4, labelSide: 'below' },
-	{ id: 'tubo-intermedio', name: 'Tubo intermedio', nw: 384, nh: 176, escala: 0.25, ax: 511, ay: 341, fx: 419.0, fy: 341, step: 6, labelSide: 'below' },
-	{ id: 'tubo-bandera', name: 'Tubo con bandera', nw: 432, nh: 176, escala: 0.25, ax: 604, ay: 341, fx: 597.5, fy: 341, step: 6, labelSide: 'below' },
-	{ id: 'tubo-corx', name: 'Tubo CORX', nw: 856, nh: 176, escala: 0.25, ax: 709, ay: 341, fx: 788.0, fy: 341, step: 2, labelSide: 'below' },
-	{ id: 'ojiva', name: 'Ojiva', nw: 304, nh: 176, escala: 0.25, ax: 920, ay: 341, fx: 1084.5, fy: 341, step: 1, labelSide: 'below' },
+	{ id: 'aletas', name: 'Aletas y tubo UTN FRC', nw: 912, nh: 512, escala: 0.25, ax: 286, ay: 299, fx: 88.5, fy: 299, step: 4, labelSide: 'below' },
+	{ id: 'tubo-intermedio', name: 'Tubo intermedio', nw: 384, nh: 176, escala: 0.25, ax: 511, ay: 341, fx: 414.7, fy: 341, step: 6, labelSide: 'below' },
+	{ id: 'tubo-bandera', name: 'Tubo con bandera', nw: 432, nh: 176, escala: 0.25, ax: 604, ay: 341, fx: 609.0, fy: 341, step: 6, labelSide: 'below' },
+	{ id: 'tubo-corx', name: 'Tubo CORX', nw: 856, nh: 176, escala: 0.25, ax: 709, ay: 341, fx: 830.6, fy: 341, step: 2, tiempo: [0.6, 1], labelSide: 'below' },
+	{ id: 'ojiva', name: 'Ojiva', nw: 304, nh: 176, escala: 0.25, ax: 920, ay: 341, fx: 1112.6, fy: 341, step: 1, labelSide: 'below' },
 ];
 
 /** Marcas sueltas del cuadro final que no son una pieza entera. */
@@ -95,14 +97,16 @@ export interface Step {
 /* Los pasos del despiece, con títulos cortos: se leen de un vistazo. */
 export const STEPS: Step[] = [
 	{ n: 1, title: 'La ojiva',      tab: 'Ojiva',      scroll: 0.7 },
-	// El paracaídas va en el tubo CORX, pegado a la ojiva; la plaqueta, en el de la bandera.
-	{ n: 2, title: 'El paracaídas', tab: 'Paracaídas', scroll: 1.1, zoom: 1.32, sigue: 'paracaidas', abajo: 34 },
-	{ n: 3, title: 'La plaqueta',   tab: 'Plaqueta',   scroll: 1.1, zoom: 1.38, sigue: 'plaqueta', abajo: 26 },
+	// Todo sale por la boca de su tubo, nunca por el costado. El paracaídas va en el
+	// tubo CORX y sale por donde estaba la ojiva; la plaqueta va en el de la bandera
+	// y sale por donde estaba el CORX; el motor, por la cola.
+	{ n: 2, title: 'El paracaídas', tab: 'Paracaídas', scroll: 1.5, zoom: 1.32, sigue: 'paracaidas', abajo: 34 },
+	{ n: 3, title: 'La plaqueta',   tab: 'Plaqueta',   scroll: 1.4, zoom: 1.38, sigue: 'plaqueta', abajo: 26 },
 	// Primero se separan las aletas con su tubo y recién ahí sale el motor, por la
 	// cola y con la tobera adelante, que es por donde sale de verdad.
 	// Los tubos van al final: si se corren antes, le tapan el nombre al de las aletas.
 	{ n: 4, title: 'Las aletas',    tab: 'Aletas',     scroll: 0.7 },
-	{ n: 5, title: 'El motor',      tab: 'Motor',      scroll: 1.3, zoom: 1.32, foco: [128, 338] },
+	{ n: 5, title: 'El motor',      tab: 'Motor',      scroll: 1.3, zoom: 1.32, foco: [108, 338] },
 	{ n: 6, title: 'Los tubos',     tab: 'Tubos',      scroll: 0.7 },
 	{ n: 7, title: 'Las ocho piezas', tab: 'Completo', scroll: 1.0 },
 ];

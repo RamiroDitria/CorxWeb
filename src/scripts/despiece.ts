@@ -107,6 +107,11 @@ export function createDespiece(root: HTMLElement, DP: any) {
 			const fuera = ease(clamp01(t / 0.5)), sube = ease(clamp01((t - 0.44) / 0.32)), vuelve = ease(clamp01((t - 0.56) / 0.44));
 			return { x: lerp(lerp(pt.ax, pt.salida, fuera), pt.fx, vuelve), y: lerp(pt.ay, pt.fy, sube), u: t };
 		}
+		if (pt.tiempo) {
+			const [d, h] = pt.tiempo;
+			const u = ease(clamp01(((p - stepStart[i]) / steps[i].scroll - d) / (h - d)));
+			return { x: lerp(pt.ax, pt.fx, u), y: lerp(pt.ay, pt.fy, u), u };
+		}
 		const ultimo = i === steps.length - 1;
 		const a = stepStart[i] - (ultimo ? 0 : steps[i].scroll * 0.16) + (pt.delay || 0) * steps[i].scroll;
 		const span = steps[i].scroll * ((ultimo ? 0.72 : 1.3) - (pt.delay || 0));
@@ -154,7 +159,9 @@ export function createDespiece(root: HTMLElement, DP: any) {
 		for (const pt of DP.parts) {
 			const el = partEls.get(pt.id)!;
 			const { x, y, u } = posOf(pt, p);
-			el.style.transform = `translate(${x - pt.ax}px, ${y - pt.ay}px)`;
+			// Adentro del tubo va plegado; recién afuera toma su tamaño.
+			const alto = pt.apretado ? lerp(pt.apretado, 1, ease(clamp01((u - 0.46) / 0.32))) : 1;
+			el.style.transform = `translate(${x - pt.ax}px, ${y - pt.ay}px)` + (alto < 1 ? ` scaleY(${alto.toFixed(4)})` : '');
 			el.style.opacity = pt.salida !== undefined ? (u > 0 ? '1' : '0') : pt.internal ? String(clamp01(u * 2.2)) : '1';
 		}
 
