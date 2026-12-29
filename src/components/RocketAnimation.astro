@@ -26,12 +26,12 @@ const vistas = new Map<number, number>();
 const parts = PARTS.map((p) => {
 	const n = vistas.get(p.step) ?? 0;
 	vistas.set(p.step, n + 1);
-	return { ...p, w: +(p.nw * PART_SCALE).toFixed(2), h: +(p.nh * PART_SCALE).toFixed(2), delay: n * 0.1 };
+	return { ...p, w: +(p.nw * (p.escala ?? PART_SCALE)).toFixed(2), h: +(p.nh * (p.escala ?? PART_SCALE)).toFixed(2), delay: n * 0.1 };
 });
 
 /* Cuánto dura cada parte, en alturas de viewport. */
 const HOLD_FIN = 0.35;   // el último cuadro del video queda quieto
-const FUNDIDO = 0.35;    // y recién ahí cruza al cohete armado
+const FUNDIDO = 0.25;    // y recién ahí entran los textos del despiece
 
 const CFG = {
 	engine: {
@@ -47,9 +47,9 @@ const CFG = {
 		parts: parts.map((p) => ({
 			id: p.id, name: p.name, w: p.w, h: p.h, ax: p.ax, ay: p.ay,
 			fx: p.fx, fy: p.fy, step: p.step, internal: !!p.internal,
-			side: p.labelSide, delay: p.delay,
+			side: p.labelSide, delay: p.delay, salida: p.salida, tiempo: p.tiempo,
 		})),
-		steps: STEPS.map((s) => ({ n: s.n, title: s.title, scroll: s.scroll, zoom: s.zoom || 1 })),
+		steps: STEPS.map((s) => ({ n: s.n, title: s.title, scroll: s.scroll, zoom: s.zoom || 1, foco: s.foco, sigue: s.sigue, abajo: s.abajo })),
 		extras: EXTRA_LABELS,
 		scene: SCENE, content: CONTENT_BOX, mobile: MOBILE_FRAME, timing: DESPIECE_TIMING,
 	},
@@ -154,7 +154,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		<div class="dp-scene" data-dp-scene>
 			{parts.map((p) => (
 				<img
-					class="dp-part"
+					class:list={['dp-part', !p.internal && 'dp-part--tubo']}
 					data-part={p.id}
 					src={`/rocket/parts/${p.id}.webp`}
 					alt=""
@@ -166,6 +166,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			))}
 		</div>
 
+		<div class="dp-techo" aria-hidden="true"></div>
 		<svg class="dp-arrows" data-dp-arrows aria-hidden="true"></svg>
 
 		<div class="dp-labels" data-dp-labels aria-hidden="true">
@@ -381,6 +382,9 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	}
 
 	/* Cuánto falta del recorrido. */
+	/* Con el zoom, las piezas pasan por detrás del menú: ahí se apagan. */
+	.dp-techo { position: absolute; inset: 0 0 auto; height: 84px; pointer-events: none; background: linear-gradient(180deg, #000 60%, transparent); }
+
 	.avance { position: absolute; inset: 0 0 auto; height: 3px; pointer-events: none; }
 	.avance i { display: block; height: 100%; background: var(--celeste); transform: scaleX(0); transform-origin: 0 0; }
 
@@ -430,6 +434,8 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	}
 
 	.dp-stage { overflow: hidden; }
+	.anim__sticky[data-vivo='1'] > .dp-stage { background: none; }
+	.anim__sticky[data-vivo='1'] .dp-part--tubo { display: none; }
 
 	.dp-scene {
 		position: absolute;
@@ -492,7 +498,7 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 	}
 	.dp-tabs {
 		display: grid;
-		grid-template-columns: repeat(6, 1fr);
+		grid-template-columns: repeat(7, 1fr);
 		gap: var(--space-100);
 		list-style: none;
 		margin: var(--space-75) 0 0;
@@ -522,8 +528,8 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			content: '';
 			position: absolute;
 			z-index: -1;
-			inset: -84px calc(var(--margen) * -1) -60px;
-			background: linear-gradient(180deg, transparent, #000 84px);
+			inset: -28px calc(var(--margen) * -1) -60px;
+			background: linear-gradient(180deg, transparent, #000 28px);
 		}
 		.dp-label { font-size: 0.75rem; }
 		.dp-tabs { gap: 6px; }
@@ -580,7 +586,19 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 		const capaDp = root.querySelector('[data-dp-stage]');
 
 		const engine = createEngine(capaVuelo, CFG.engine);
-		const despiece = createDespiece(capaDp, CFG.despiece);
+		// Con el cohete en vivo, lo que va adentro (motor, plaqueta y paracaídas) se
+		// pone entre el fondo y el cohete, así sale de atrás de los tubos.
+		const adentro = root.querySelector('[data-dp-scene]');
+		const lienzoCohete = root.querySelector('[data-giro]');
+		const lugar = adentro.nextSibling;
+		let puesto = null;
+		function acomodar() {
+			if (puesto === engine.vivo) return;
+			puesto = engine.vivo;
+			sticky.dataset.vivo = puesto ? '1' : '0';
+			if (puesto) lienzoCohete.before(adentro); else capaDp.insertBefore(adentro, lugar);
+		}
+		const despiece = createDespiece(sticky, CFG.despiece);
 
 		// Un solo reparto del progreso.
 		const FIN_VUELO = engine.total;                       // intro + vuelo
@@ -609,15 +627,18 @@ const despieceAnchorVh = (vueloVh + HOLD_FIN + FUNDIDO + 0.6) * 100;
 			const crudo = Math.min(Math.max(-rect.top, 0), TOTAL * vh) / vh;
 			const p = force ? follower.reset(crudo) : follower.step(crudo, dt);
 
-			// El vuelo se queda en su último cuadro durante el sostén y el fundido.
-			engine.render(Math.min(p, FIN_VUELO), force);
+			acomodar();
 			// El despiece arranca recién cuando el fundido terminó.
 			despiece.render(p - FIN_FUNDIDO);
+			engine.despiezar(engine.vivo && p > FIN_HOLD ? despiece.cohete(p - FIN_FUNDIDO) : null);
+			// El vuelo se queda en su último cuadro durante el sostén y el fundido.
+			engine.render(Math.min(p, FIN_VUELO), force);
 
-			// Relevo: sólo opacidad, ninguna capa se desplaza.
+			// Relevo: sólo opacidad, ninguna capa se desplaza. En vivo el cohete no
+			// cambia de capa: lo único que entra son los textos.
 			const cruce = smoothBand(p, FIN_HOLD, FIN_FUNDIDO);
-			capaVuelo.style.opacity = String(1 - cruce);
-			capaVuelo.style.visibility = cruce >= 0.999 ? 'hidden' : 'visible';
+			capaVuelo.style.opacity = String(puesto ? 1 : 1 - cruce);
+			capaVuelo.style.visibility = !puesto && cruce >= 0.999 ? 'hidden' : 'visible';
 			capaDp.style.opacity = String(cruce);
 			capaDp.style.visibility = cruce <= 0.001 ? 'hidden' : 'visible';
 

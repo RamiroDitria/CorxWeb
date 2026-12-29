@@ -13,6 +13,9 @@
 type P2 = [number, number];
 export interface Pose { cola: P2; punta: P2 }
 
+/** Dónde se corta el cohete en el despiece, de la cola (0) a la punta (1). */
+export const CORTES = [0, .314, .4465, .597, .8985, 1] as const;
+
 const VERT = `#version 300 es
 in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
 
@@ -27,7 +30,7 @@ uniform vec3 uAletas;   // ángulo de cada aleta con el giro en cero
 uniform sampler2D uPiel;
 uniform float uPiso;    // altura del piso brillante, en px
 uniform float uCalor;   // luz del fuego sobre la cola
-uniform float uLibre;   // 1 girando · 0 calzado con la foto del despiece
+uniform float uSep[5];   // cuánto se corrió cada pieza por el eje, en largos de cohete
 
 const float PI = 3.14159265;
 const float R = .0279;          // radio del tubo, con el largo total = 1
@@ -50,7 +53,20 @@ float luz(vec3 n) {
 vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 	vec2 q = p - uCola;
 	float s = dot(q, eje) / L, y = dot(q, arr) / L;
-	if (s < -.008 || s > 1.004 || abs(y) > RT + .003) return vec4(0.);
+	if (abs(y) > RT + .003) return vec4(0.);
+	// ¿a qué pieza pertenece este punto? Los cortes son rectos.
+	const float C[6] = float[6](-.008, .314, .4465, .597, .8985, 1.004);
+	bool hay = false; float filo = 1.;
+	for (int i = 0; i < 5; i++) {
+		float l = s - uSep[i];
+		if (l < C[i] || l > C[i + 1]) continue;
+		// apenas más oscuro en el filo, sólo cuando la pieza ya está separada
+		float da = i > 0 ? mix(1., smoothstep(0., .0035, l - C[i]), smoothstep(0., .01, uSep[i] - uSep[i - 1])) : 1.;
+		float db = i < 4 ? mix(1., smoothstep(0., .0035, C[i + 1] - l), smoothstep(0., .01, uSep[i + 1] - uSep[i])) : 1.;
+		filo = mix(.80, 1., min(da, db));
+		s = l; hay = true; break;
+	}
+	if (!hay) return vec4(0.);
 	float z = -9.; vec3 c = vec3(0.);
 
 	// tubo y ojiva
@@ -60,10 +76,10 @@ vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 		float dr = (radio(s + .001) - r) / .001;
 		vec3 n = normalize(vec3(-dr, y / r, z / r));
 		float f = atan(y, z) - uGiro;
-		// calzado con el despiece, los dibujos van un pelo más hacia la cola
-		float t = s - .013 * uLibre * smoothstep(0., .1, s) * smoothstep(1., .9, s);
+		float t = s - .013 * smoothstep(0., .1, s) * smoothstep(1., .9, s);
 		vec2 uv = vec2(t, (PI - f) / (2. * PI));
-		float px = 1. / L;
+		// lo que mide un píxel real de la pantalla: con esto la textura sale nítida
+		float px = uCuadro.x / uRes.x / L;
 		vec3 piel = textureGrad(uPiel, uv, vec2(px, 0.), vec2(0., px / (2. * PI * max(z, r * .16)))).rgb;
 		c = piel * luz(n);
 		// brillo suave a lo largo del tubo
@@ -75,7 +91,7 @@ vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 			float d = abs(mod(atan(y, z) - uAletas[k] - uGiro + PI, 2. * PI) - PI);
 			c *= 1. - .30 * exp(-d * 5.) * smoothstep(.15, .11, s);
 		}
-		c *= mix(.72, 1., smoothstep(0., .006, s));
+		c *= mix(.72, 1., smoothstep(0., .006, s)) * filo;
 	}
 
 	// aletas: placas finas que pasan por el eje
@@ -98,7 +114,6 @@ vec4 punto(vec2 p, float L, vec2 eje, vec2 arr) {
 		}
 	}
 	if (z < -8.) return vec4(0.);
-	c *= mix(vec3(.87, .88, .86), vec3(1.), uLibre);      // la misma luz que la foto
 	// el fuego le pega desde atrás a la cola y a las aletas
 	float k = uCalor * (.95 * exp(-max(s, 0.) * 9.) + .16 * exp(-max(s, 0.) * 2.6));
 	c = c * mix(vec3(1.), vec3(1.02, .70, .43), min(k, 1.)) + vec3(.10, .035, .0) * k;
@@ -115,7 +130,7 @@ void main() {
 	float baja = p.y * esc.y - uPiso;
 	bool espejo = baja > 0.;
 	if (espejo) q.y = uPiso - baja - uCola.y;
-	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < -8. || dot(q, eje) > L + 8.) { color = vec4(0.); return; }
+	if (abs(dot(q, arr)) > L * RT + 4. || dot(q, eje) < L * min(0., uSep[0]) - 8. || dot(q, eje) > L * (1. + max(0., uSep[4])) + 8.) { color = vec4(0.); return; }
 	vec4 t = vec4(0.);
 	for (int i = 0; i < 8; i++) {
 		vec2 o = vec2(float(i) + .5, mod(float(i) * 3. + 1.5, 8.)) / 8. - .5;
@@ -126,6 +141,8 @@ void main() {
 	color = t / 8.;                 // con transparencia: atrás van el fuego y el humo
 	if (espejo) color *= .30 * exp(-baja / L * 9.);
 }`;
+
+const JUNTO = [0, 0, 0, 0, 0];
 
 export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () => void = () => {}) {
 	const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
@@ -152,7 +169,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () =
 	gl.enableVertexAttribArray(a);
 	gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 	const u = (n: string) => gl.getUniformLocation(prog, n);
-	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas'), piso: u('uPiso'), calor: u('uCalor'), libre: u('uLibre') };
+	const U = { res: u('uRes'), cuadro: u('uCuadro'), cola: u('uCola'), punta: u('uPunta'), giro: u('uGiro'), aletas: u('uAletas'), piso: u('uPiso'), calor: u('uCalor'), sep: u('uSep') };
 
 	let listo = false, perdido = false;
 	const img = new Image();
@@ -174,7 +191,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () =
 	return {
 		get listo() { return listo && !perdido; },
 		/** `escala`: píxeles reales por cada píxel del cuadro. */
-		dibujar(pose: Pose, giro: number, aletas: [number, number, number], cuadro: { w: number; h: number }, escala: number, piso = 1e5, calor = 0, libre = 1) {
+		dibujar(pose: Pose, giro: number, aletas: [number, number, number], cuadro: { w: number; h: number }, escala: number, piso = 1e5, calor = 0, sep: number[] = JUNTO) {
 			const w = Math.round(cuadro.w * escala), h = Math.round(cuadro.h * escala);
 			if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 			gl.viewport(0, 0, w, h);
@@ -185,7 +202,7 @@ export function createGiro(canvas: HTMLCanvasElement, src: string, alListo: () =
 			gl.uniform1f(U.giro, giro);
 			gl.uniform1f(U.piso, piso);
 			gl.uniform1f(U.calor, calor);
-			gl.uniform1f(U.libre, libre);
+			gl.uniform1fv(U.sep, sep);
 			gl.uniform3f(U.aletas, ...aletas);
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
 		},

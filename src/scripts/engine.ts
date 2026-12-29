@@ -28,7 +28,7 @@ export interface EngineCfg {
 	vuelo: {
 		ancho: number[][]; vertical: number[][]; finAncho: number[]; finVertical: number[];
 		enciende: number[]; apaga: number[]; humo: number[]; piso: number[]; rayas: number[]; rayasFin: number[];
-		frena: number; derecho: number; relevo: number[];
+		frena: number; derecho: number;
 	};
 }
 
@@ -64,7 +64,7 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	const giro = fuego ? createGiro(lienzoGiro, cfg.giro.piel, () => { nacio = performance.now(); pedirDibujo(); }) : null;
 	let vivo = !!giro;
 	let nacio = 0;
-	const seCayo = () => { if (!vivo) return; vivo = false; animando = false; lienzoGiro.style.display = lienzoFuego.style.display = 'none'; layout(); loadVideos(pedirDibujo); };
+	const seCayo = () => { if (!vivo) return; vivo = false; animando = false; piezas = null; lienzoGiro.style.display = lienzoFuego.style.display = 'none'; layout(); loadVideos(pedirDibujo); };
 	lienzoGiro.addEventListener('webglcontextlost', seCayo);
 	lienzoFuego.addEventListener('webglcontextlost', seCayo);
 	let mobile = isMobile();
@@ -333,13 +333,24 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		const sube = Math.max(0, f - V.piso[0]) / (V.piso[1] - V.piso[0]);
 		const piso = aPantalla(0, V[comoCelular() ? 'vertical' : 'ancho'][0][2] + 2.5)[1] + sube * sube * largo * 2.6;
 
-		// Al soltarse del giro libre, va a la vuelta entera más cercana.
-		const g = lerp(Math.round(ang / VUELTA) * VUELTA, ang, suelto);
-		// Las aletas están a 120°, pero en el despiece las dos de abajo se ven más
-		// abiertas: se acomodan mientras vuelve a su lugar.
-		const v = 1 - suelto;
-		const aletas: [number, number, number] = [90 * RAD, lerp(-30, -47, v) * RAD, lerp(-150, -117, v) * RAD];
-		giro!.dibujar(pose, g, aletas, { w: vw, h: vh }, Math.min(devicePixelRatio || 1, 2.5), piso, fu * (0.9 + 0.1 * Math.sin(t * 40)), suelto);
+		// Al soltarse del giro libre va a la vuelta entera más cercana, para quedar
+		// de frente. Las dos caras son iguales: gire como gire, es el mismo cohete.
+		const frente = Math.round(ang / VUELTA + 0.2) * VUELTA;
+		const g = lerp(frente, ang, suelto);
+		const aletas: [number, number, number] = [90 * RAD, -30 * RAD, -150 * RAD];
+		const escala = Math.min(devicePixelRatio || 1, 2.5);
+
+		// En el despiece es el mismo cohete, con las piezas corridas por el eje.
+		if (piezas) {
+			const clave = [piezas.cola, piezas.punta, piezas.sep, g, vw, vh, escala].join();
+			if (clave === dibujado) return;
+			dibujado = clave;
+			giro!.dibujar(piezas, g, aletas, { w: vw, h: vh }, escala, 1e5, 0, piezas.sep);
+			return;
+		}
+		dibujado = '';
+		giro!.dibujar(pose, g, aletas, { w: vw, h: vh }, escala, piso, fu * (0.9 + 0.1 * Math.sin(t * 40)));
+		if (f > V.derecho + 1) return;      // ya no queda fuego, humo ni luz de fondo
 		fuego!.dibujar({
 			cola, punta, piso, fuego: fu,
 			humo: smoothBand(f, V.humo[0], V.humo[1]),
@@ -348,6 +359,11 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 			luz: 1 - smoothBand(f, 176, 200),
 		}, t, vw, vh, dt);
 	}
+
+	/** El cohete según el despiece; `null` mientras vuela. */
+	let piezas: (Pose & { sep: number[] }) | null = null;
+	let dibujado = '';
+	function despiezar(x: (Pose & { sep: number[] }) | null) { piezas = x; }
 
 	let antes = 0;
 	function tick(t: number) {
@@ -360,26 +376,23 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 		}
 		if (nacio) {
 			const entra = smoothBand(t - nacio, 0, 1100);
-			lienzoGiro.style.opacity = String(opVivo * entra);
-			// Al final el fondo ya es negro puro: se retira sin que se note y deja
-			// ver la imagen del cohete armado, que está abajo.
+			lienzoGiro.style.opacity = String(entra);
+			// Al final el fondo ya es negro puro: se retira sin que se note.
 			lienzoFuego.style.opacity = cuadro > V.derecho + 1 ? '0' : String(entra);
 		}
 		dibujarVivo(t, dt);
 		requestAnimationFrame(tick);
 	}
 
-	let opVivo = 0;
 	/** Se llama en cada cuadro de scroll con la posición sin recortar. */
-	function actualizarVivo(crudo: number, p: number) {
+	function actualizarVivo(crudo: number) {
 		cuadro = crudo;
-		opVivo = giro!.listo ? 1 - smoothBand(crudo, V.relevo[0], V.relevo[1]) : 0;
 		suelto = 1 - smoothBand(crudo, V.frena, V.derecho);
-		lienzoGiro.dataset.agarrable = opVivo > 0.99 && suelto > 0.999 ? '1' : '0';
+		lienzoGiro.dataset.agarrable = suelto > 0.999 ? '1' : '0';
 		if (pista) pista.hidden = !giro!.listo;
-		const ver = opVivo > 0.001 && p <= TOTAL + 0.5 && enPantalla;
+		const ver = giro!.listo && enPantalla;
 		if (ver && !animando) { animando = true; antes = performance.now(); requestAnimationFrame(tick); }
-		else if (!ver) { animando = false; lienzoGiro.style.opacity = lienzoFuego.style.opacity = '0'; }
+		else if (!ver) animando = false;
 	}
 	// Fuera de la vista no se dibuja nada.
 	let enPantalla = true;
@@ -434,14 +447,12 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 
 	function renderVivo(p: number, crudo: number, force: boolean) {
 		if (force) layout();
-		for (const el of [velo, borde, heroe, lienzo, stills[0], ...conns]) el.style.opacity = '0';
+		for (const el of [velo, borde, heroe, lienzo, ...stills, ...conns]) el.style.opacity = '0';
 		const h = 1 - smoothBand(p, 0.35, 0.95);
 		heroCopy.style.opacity = String(h);
 		heroCopy.style.visibility = h <= 0.001 ? 'hidden' : 'visible';
-		// Abajo espera la imagen del cohete armado, igual a la del despiece.
-		stills[1].style.opacity = String(giro!.listo ? smoothBand(crudo, V.derecho + 1, V.relevo[0]) : 0);
 		textos(p, crudo);
-		actualizarVivo(crudo, p);
+		actualizarVivo(crudo);
 		root.dataset.f = crudo.toFixed(2);
 	}
 
@@ -524,5 +535,5 @@ export function createEngine(root: HTMLElement, cfg: EngineCfg) {
 	}
 
 	return { total: TOTAL, stops, curve, layout, render, applySources, loadVideos, isMobile,
-	         setPedirDibujo, get usaCanvas() { return usaCanvas; } };
+	         setPedirDibujo, despiezar, get vivo() { return vivo; }, get usaCanvas() { return usaCanvas; } };
 }

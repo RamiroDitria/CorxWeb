@@ -12,6 +12,10 @@ import { mediaFit, esVertical } from './framing';
 const NS = 'http://www.w3.org/2000/svg';
 const TRAZO = '#8b9199';
 
+/* El cohete armado en la escena, de la cola a la punta, y sus piezas en orden. */
+const COLA = 292.5, LARGO = 700, EJE = 363;
+const TUBOS = ['aletas', 'tubo-intermedio', 'tubo-bandera', 'tubo-corx', 'ojiva'];
+
 export function createDespiece(root: HTMLElement, DP: any) {
 	const scene = root.querySelector('[data-dp-scene]') as HTMLElement;
 	const svg = root.querySelector('[data-dp-arrows]') as SVGElement;
@@ -96,6 +100,13 @@ export function createDespiece(root: HTMLElement, DP: any) {
 	/** Dónde está una pieza ahora. La usan el dibujo y la cámara. */
 	function posOf(pt: any, p: number) {
 		const i = pt.step - 1;
+		if (pt.salida !== undefined) {
+			const [d, h] = pt.tiempo;
+			const t = clamp01(((p - stepStart[i]) / steps[i].scroll - d) / (h - d));
+			// Se desliza por el eje hasta quedar afuera, sube y se acomoda.
+			const fuera = ease(clamp01(t / 0.5)), sube = ease(clamp01((t - 0.44) / 0.32)), vuelve = ease(clamp01((t - 0.56) / 0.44));
+			return { x: lerp(lerp(pt.ax, pt.salida, fuera), pt.fx, vuelve), y: lerp(pt.ay, pt.fy, sube), u: t };
+		}
 		const ultimo = i === steps.length - 1;
 		const a = stepStart[i] - (ultimo ? 0 : steps[i].scroll * 0.16) + (pt.delay || 0) * steps[i].scroll;
 		const span = steps[i].scroll * ((ultimo ? 0.72 : 1.3) - (pt.delay || 0));
@@ -115,18 +126,25 @@ export function createDespiece(root: HTMLElement, DP: any) {
 			px: lerp(A.px, B.px, k), py: lerp(A.py, B.py, k),
 		};
 
-		// Paso 2: la cámara se acerca a la plaqueta donde esté y vuelve.
-		const s2 = steps[1];
-		if (s2.zoom > 1) {
-			const a = stepStart[1], b = a + s2.scroll;
-			const u = clamp01((p - a) / (b - a));
-			const z = Math.sin(Math.PI * clamp01(u * 1.15)) ** 2;
-			const pl = DP.parts.find((x: any) => x.id === 'plaqueta');
-			const cur = posOf(pl, p);
-			view.ax = lerp(view.ax, cur.x + pl.w / 2, z);
-			view.ay = lerp(view.ay, cur.y + pl.h / 2 + 26, z);
-			view.s = view.s * lerp(1, s2.zoom, z);
-		}
+		// La cámara se acerca al paracaídas, a la plaqueta y a la tobera. Cada paso
+		// dice dónde mirar y se pasa de uno a otro sin volver atrás en el medio.
+		const lejos = { x: view.ax, y: view.ay, z: 1 };
+		let cam = lejos;
+		steps.forEach((st: any, i: number) => {
+			const w = ease(clamp01((p - stepStart[i] + 0.25) / 0.75));
+			if (w <= 0) return;
+			let a = lejos;
+			if (st.zoom > 1) {
+				if (st.sigue) {
+					const pz = DP.parts.find((x: any) => x.id === st.sigue), c = posOf(pz, p);
+					a = { x: c.x + pz.w / 2, y: c.y + pz.h / 2 + (st.abajo || 0), z: st.zoom };
+				} else a = { x: st.foco[0], y: st.foco[1], z: st.zoom };
+			}
+			// Acompaña sin centrar del todo: el resto del cohete sigue a la vista.
+			a = { x: lerp(lejos.x, a.x, 0.6), y: lerp(lejos.y, a.y, 0.6), z: a.z };
+			cam = { x: lerp(cam.x, a.x, w), y: lerp(cam.y, a.y, w), z: Math.exp(lerp(Math.log(cam.z), Math.log(a.z), w)) };
+		});
+		view.ax = cam.x; view.ay = cam.y; view.s *= cam.z;
 
 		scene.style.transform =
 			`translate(${view.px}px, ${view.py}px) rotate(${view.rot}deg) scale(${view.s}) ` +
@@ -137,7 +155,7 @@ export function createDespiece(root: HTMLElement, DP: any) {
 			const el = partEls.get(pt.id)!;
 			const { x, y, u } = posOf(pt, p);
 			el.style.transform = `translate(${x - pt.ax}px, ${y - pt.ay}px)`;
-			el.style.opacity = pt.internal ? String(clamp01(u * 2.2)) : '1';
+			el.style.opacity = pt.salida !== undefined ? (u > 0 ? '1' : '0') : pt.internal ? String(clamp01(u * 2.2)) : '1';
 		}
 
 		// Texto del paso
@@ -149,7 +167,7 @@ export function createDespiece(root: HTMLElement, DP: any) {
 		if (p >= stepStart[steps.length - 1] + steps[steps.length - 1].scroll) si = steps.length - 1;
 		copy.style.opacity = p < 0 ? '0' : '1';
 		if (si >= 0) {
-			const want = String(si + 1).padStart(2, '0') + ' / 06';
+			const want = String(si + 1).padStart(2, '0') + ' / ' + String(steps.length).padStart(2, '0');
 			if (elCount.textContent !== want) {
 				elCount.textContent = want;
 				elTitle.textContent = steps[si].title;
@@ -166,7 +184,7 @@ export function createDespiece(root: HTMLElement, DP: any) {
 		const aL = stepStart[last];
 		const uL = clamp01((p - aL - steps[last].scroll * 0.25) / (steps[last].scroll * 0.6));
 		const orden = ['aletas', 'motor', 'tobera', 'tubo-intermedio', 'tubo-bandera',
-			'paracaidas', 'tubo-corx', 'plaqueta', 'ojiva'];
+			'plaqueta', 'tubo-corx', 'paracaidas', 'ojiva'];
 
 		orden.forEach((id, n) => {
 			const ex = DP.extras.find((x: any) => x.id === id);
@@ -212,5 +230,13 @@ export function createDespiece(root: HTMLElement, DP: any) {
 		});
 	}
 
-	return { total: TOTAL, stepStart, steps, render, layout: () => render(0) };
+	/** El cohete como hay que dibujarlo ahora, en px de pantalla. */
+	function cohete(p: number) {
+		return {
+			cola: sceneToScreen(COLA, EJE), punta: sceneToScreen(COLA + LARGO, EJE),
+			sep: TUBOS.map((id) => { const t = DP.parts.find((x: any) => x.id === id); return (posOf(t, p).x - t.ax) / LARGO; }),
+		};
+	}
+
+	return { total: TOTAL, stepStart, steps, render, cohete, layout: () => render(0) };
 }

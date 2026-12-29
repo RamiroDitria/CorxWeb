@@ -32,33 +32,42 @@ export interface Part {
 	/** Tamaño natural del recorte, en píxeles del frame 240. */
 	nw: number;
 	nh: number;
+	/** Cuánto se achica para entrar en la escena. Sin esto, `PART_SCALE`. */
+	escala?: number;
 	/** Posición del cohete armado (esquina sup. izq.), en coordenadas de escena. */
 	ax: number;
 	ay: number;
 	/** Posición en el cuadro final del despiece. */
 	fx: number;
 	fy: number;
-	/** Paso (1..6) en el que se mueve esta pieza. */
+	/** Paso en el que se mueve esta pieza. */
 	step: number;
+	/** Sale deslizándose por un extremo: primero hasta esta x, sin subir ni bajar,
+	 *  y recién afuera va a su lugar. */
+	salida?: number;
+	/** En qué parte del paso se mueve (0 a 1). Sólo para las que tienen `salida`. */
+	tiempo?: readonly [number, number];
 	/** Va escondida adentro del cohete y aparece al salir. */
 	internal?: boolean;
 	/** Lado al que sale su nombre en el cuadro final. */
 	labelSide: 'below' | 'above';
 }
 
-/* Orden de pintado, de atrás hacia adelante. Los internos van detrás de los
-   tubos; el resto sale de probar las 120 permutaciones contra el frame 210
-   (la que menos diferencia deja: aletas, ojiva, tubo-corx, intermedio, bandera). */
+/* Orden de pintado, de atrás hacia adelante: lo que va adentro, y después los
+   tubos de la cola a la punta. El cohete es siempre el mismo dibujo en vivo de
+   `giro.ts`, desde el despegue hasta la última pieza; las imágenes de los tubos
+   son el respaldo sin WebGL2 y salen de ahí con `tools/piezas.mjs`. Los cortes
+   están en `CORTES` (`giro.ts`): si se cambian, cambian también estas medidas. */
 export const PARTS: Part[] = [
-	{ id: 'motor',           name: 'Motor con tobera',      nw: 137, nh: 38,  ax: 330,    ay: 346,   fx: 171.5,  fy: 267.9, step: 5, internal: true, labelSide: 'above' },
-	{ id: 'paracaidas',      name: 'Paracaídas y cordones', nw: 149, nh: 77,  ax: 640,    ay: 329.5, fx: 581.2,  fy: 234.9, step: 3, internal: true, labelSide: 'above' },
-	{ id: 'plaqueta',        name: 'Plaqueta',              nw: 131, nh: 46,  ax: 745,    ay: 342.6, fx: 834.1,  fy: 261.1, step: 2, internal: true, labelSide: 'above' },
-	{ id: 'aletas',          name: 'Aletas y tubo UTN FRC', nw: 270, nh: 134, ax: 283,    ay: 304,   fx: 115.2,  fy: 305.3, step: 6, labelSide: 'below' },
-	{ id: 'ojiva',           name: 'Ojiva',                 nw: 110, nh: 52,  ax: 902,    ay: 341,   fx: 1071.8, fy: 340.0, step: 1, labelSide: 'below' },
-	{ id: 'tubo-intermedio', name: 'Tubo intermedio',       nw: 139, nh: 54,  ax: 492,    ay: 340,   fx: 403.6,  fy: 339.2, step: 4, labelSide: 'below' },
-	{ id: 'tubo-bandera',    name: 'Tubo con bandera',      nw: 149, nh: 54,  ax: 600,    ay: 339,   fx: 581.2,  fy: 339.2, step: 4, labelSide: 'below' },
-	// Va último: el tubo de la bandera se le monta encima y le tapaba la "C".
-	{ id: 'tubo-corx',       name: 'Tubo CORX',             nw: 289, nh: 54,  ax: 678,    ay: 339,   fx: 767.3,  fy: 339.2, step: 2, labelSide: 'below' },
+	{ id: 'motor',           name: 'Motor con tobera',      nw: 137, nh: 38,  ax: 130,    ay: 347,   fx: 167,    fy: 267.9, step: 5, salida: -14, tiempo: [0.16, 0.9], internal: true, labelSide: 'above' },
+	{ id: 'paracaidas',      name: 'Paracaídas y cordones', nw: 149, nh: 77,  ax: 752.9,  ay: 329.5, fx: 831.9,  fy: 234.9, step: 2, internal: true, labelSide: 'above' },
+	{ id: 'plaqueta',        name: 'Plaqueta',              nw: 131, nh: 46,  ax: 602.3,  ay: 342.6, fx: 595.8,  fy: 261.1, step: 3, internal: true, labelSide: 'above' },
+	// El cohete. Con WebGL2 no se usan estas imágenes: sigue dibujado en vivo.
+	{ id: 'aletas', name: 'Aletas y tubo UTN FRC', nw: 912, nh: 512, escala: 0.25, ax: 286, ay: 299, fx: 108.5, fy: 299, step: 4, labelSide: 'below' },
+	{ id: 'tubo-intermedio', name: 'Tubo intermedio', nw: 384, nh: 176, escala: 0.25, ax: 511, ay: 341, fx: 419.0, fy: 341, step: 6, labelSide: 'below' },
+	{ id: 'tubo-bandera', name: 'Tubo con bandera', nw: 432, nh: 176, escala: 0.25, ax: 604, ay: 341, fx: 597.5, fy: 341, step: 6, labelSide: 'below' },
+	{ id: 'tubo-corx', name: 'Tubo CORX', nw: 856, nh: 176, escala: 0.25, ax: 709, ay: 341, fx: 788.0, fy: 341, step: 2, labelSide: 'below' },
+	{ id: 'ojiva', name: 'Ojiva', nw: 304, nh: 176, escala: 0.25, ax: 920, ay: 341, fx: 1084.5, fy: 341, step: 1, labelSide: 'below' },
 ];
 
 /** Marcas sueltas del cuadro final que no son una pieza entera. */
@@ -76,16 +85,26 @@ export interface Step {
 	scroll: number;
 	/** Acercamiento de cámara durante el paso (1 = encuadre completo). */
 	zoom?: number;
+	/** A qué se acerca: un punto fijo, o una pieza a la que sigue mientras se
+	 *  mueve, con un corrimiento hacia abajo para que se vea de qué tubo sale. */
+	foco?: readonly [number, number];
+	sigue?: PartId;
+	abajo?: number;
 }
 
-/* Los seis pasos del despiece, con títulos cortos: se leen de un vistazo. */
+/* Los pasos del despiece, con títulos cortos: se leen de un vistazo. */
 export const STEPS: Step[] = [
 	{ n: 1, title: 'La ojiva',      tab: 'Ojiva',      scroll: 0.7 },
-	{ n: 2, title: 'La plaqueta',   tab: 'Plaqueta',   scroll: 1.0, zoom: 2.6 },
-	{ n: 3, title: 'El paracaídas', tab: 'Paracaídas', scroll: 0.7 },
-	{ n: 4, title: 'Los tubos',     tab: 'Tubos',      scroll: 0.7 },
-	{ n: 5, title: 'El motor',      tab: 'Motor',      scroll: 0.7 },
-	{ n: 6, title: 'Las ocho piezas', tab: 'Completo', scroll: 1.0 },
+	// El paracaídas va en el tubo CORX, pegado a la ojiva; la plaqueta, en el de la bandera.
+	{ n: 2, title: 'El paracaídas', tab: 'Paracaídas', scroll: 1.1, zoom: 1.32, sigue: 'paracaidas', abajo: 34 },
+	{ n: 3, title: 'La plaqueta',   tab: 'Plaqueta',   scroll: 1.1, zoom: 1.38, sigue: 'plaqueta', abajo: 26 },
+	// Primero se separan las aletas con su tubo y recién ahí sale el motor, por la
+	// cola y con la tobera adelante, que es por donde sale de verdad.
+	// Los tubos van al final: si se corren antes, le tapan el nombre al de las aletas.
+	{ n: 4, title: 'Las aletas',    tab: 'Aletas',     scroll: 0.7 },
+	{ n: 5, title: 'El motor',      tab: 'Motor',      scroll: 1.3, zoom: 1.32, foco: [128, 338] },
+	{ n: 6, title: 'Los tubos',     tab: 'Tubos',      scroll: 0.7 },
+	{ n: 7, title: 'Las ocho piezas', tab: 'Completo', scroll: 1.0 },
 ];
 
 /** Costura con la parada 2 y cuánto queda quieto el cuadro final. */
@@ -216,13 +235,13 @@ export const VUELO = {
 		[98, 202, 430, 202, 66], [112, 202, 424, 202, 66],
 	],
 	finAncho: [292.5, 363, 992.5, 363],
-	finVertical: [205, 654.8, 205, 60.2],
+	finVertical: [204.975, 655.375, 204.975, 60.375],
 	/** Cuadros: [empieza, termina] de cada cosa. */
 	enciende: [10, 17], apaga: [119, 137],
 	humo: [12, 33], piso: [22, 74],
 	rayas: [36, 70], rayasFin: [112, 142],
-	/** Se apoya en la imagen del cohete armado y sigue el despiece. */
-	frena: 189, derecho: 200, relevo: [203.5, 207.5],
+	/** Deja de girar y queda de frente, listo para el despiece. */
+	frena: 175, derecho: 199,
 } as const;
 
 /** Tramos de video entre paradas. Ya no se usan: quedan como respaldo para los
